@@ -2,7 +2,7 @@
 
 A Chrome extension that turns a ChatGPT study chat into a handoff you can continue in Claude.
 
-**Status:** Phase 0. The popup tells you whether the current tab is a ChatGPT chat. The full plan is in [ROADMAP.md](ROADMAP.md).
+**Status:** Phase 1. The popup reads the open ChatGPT chat and lists its messages. The full plan is in [ROADMAP.md](ROADMAP.md).
 
 ## Try it
 

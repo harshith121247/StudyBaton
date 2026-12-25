@@ -1,10 +1,20 @@
-import { getPageType } from '../sites/chatgpt.js';
+import { countMessages, previewText } from '../core/conversation.js';
+import { collectChat } from '../page/collect-chat.js';
+import { getPageType, LAYOUTS, parseChat } from '../sites/chatgpt.js';
 
-// What the popup says for each page type.
-const MESSAGES = {
-  chat: {
-    title: 'This is a ChatGPT chat',
-    help: 'Reading the messages comes in the next phase.',
+const PREVIEW_LENGTH = 140;
+
+const READ_OPTIONS = {
+  layouts: LAYOUTS,
+  renderWaitMs: 80,
+  olderMessagesWaitMs: 3000,
+  timeLimitMs: 90000,
+};
+
+const STATUS = {
+  reading: {
+    title: 'Reading your chat…',
+    help: 'The page may scroll by itself. Keep this window open.',
   },
   chatgpt: {
     title: 'No chat open yet',
@@ -14,16 +24,88 @@ const MESSAGES = {
     title: 'This is not a ChatGPT chat',
     help: 'Open your chat on chatgpt.com, then click this icon again.',
   },
+  no_messages_found: {
+    title: 'No messages found',
+    help: 'Wait until the chat has loaded, then click this icon again.',
+  },
+  page_layout_changed: {
+    title: "Couldn't read this chat",
+    help: 'ChatGPT may have changed its page. Chat Converter needs an update.',
+  },
+  unknown_error: {
+    title: "Couldn't read this chat",
+    help: 'Refresh the ChatGPT page, then click this icon again.',
+  },
 };
 
-async function showPageStatus() {
+const find = (id) => document.getElementById(id);
+
+function showStatus({ title, help }) {
+  find('status-title').textContent = title;
+  find('status-help').textContent = help;
+}
+
+async function readChat(tabId) {
+  // Chrome runs collectChat inside the ChatGPT page and hands back what it returns.
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: collectChat,
+    args: [READ_OPTIONS],
+  });
+  if (!result) {
+    throw new Error('The page returned nothing');
+  }
+
+  const parser = new DOMParser();
+  return parseChat(result, (html) => parser.parseFromString(html, 'text/html'));
+}
+
+function showConversation(conversation) {
+  const count = countMessages(conversation);
+  showStatus({
+    title: count.total === 1 ? '1 message found' : `${count.total} messages found`,
+    help: `${conversation.title} · ${count.user} from you, ${count.assistant} from ChatGPT`,
+  });
+
+  // textContent shows chat text as plain text, so nothing inside a chat can run here.
+  for (const warning of conversation.warnings) {
+    const item = document.createElement('li');
+    item.textContent = warning;
+    find('warnings').append(item);
+  }
+  find('warnings').hidden = conversation.warnings.length === 0;
+
+  find('files').textContent = `Files: ${conversation.attachments.join(', ')}`;
+  find('files').hidden = conversation.attachments.length === 0;
+
+  for (const message of conversation.messages) {
+    const speaker = document.createElement('strong');
+    speaker.textContent = message.role === 'user' ? 'You' : 'ChatGPT';
+    const text = document.createElement('span');
+    text.textContent = previewText(message.text, PREVIEW_LENGTH);
+
+    const item = document.createElement('li');
+    item.append(speaker, text);
+    find('messages').append(item);
+  }
+  find('messages').hidden = false;
+}
+
+async function start() {
   // tabs.query always returns a list, so [tab] takes the first item out of it.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const pageType = getPageType(tab?.url);
+  if (pageType !== 'chat') {
+    showStatus(STATUS[pageType]);
+    return;
+  }
 
-  document.body.dataset.page = pageType;
-  document.querySelector('#status-title').textContent = MESSAGES[pageType].title;
-  document.querySelector('#status-help').textContent = MESSAGES[pageType].help;
+  showStatus(STATUS.reading);
+  try {
+    showConversation(await readChat(tab.id));
+  } catch (error) {
+    showStatus(STATUS[error.code] ?? STATUS.unknown_error);
+  }
 }
 
-showPageStatus();
+start();

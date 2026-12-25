@@ -78,7 +78,7 @@ The owner wants Claude to write the code, and wants to clearly understand what w
 | UI            | HTML + CSS + JavaScript popup, no framework                | One small screen does not need React        |
 | Build         | None: load `extension/` directly into Chrome               | Edit, reload, see the result                |
 | Storage       | `chrome.storage.session` for handoffs, `local` for options | Handoffs clear when the browser closes      |
-| Tests         | Node's built-in test runner + `linkedom` (dev only)        | Parser can be tested without opening Chrome |
+| Tests         | Node's built-in test runner + `jsdom` (dev only)           | Parser can be tested without opening Chrome |
 | Lint / format | ESLint + Prettier (dev only)                               | Catches common mistakes early               |
 
 Use the current Node LTS and pin dev dependency versions. Move to TypeScript only if the
@@ -93,12 +93,15 @@ extension/
   manifest.json          Name, permissions, entry points
   popup/                 popup.html, popup.css, popup.js (the only UI)
   background.js          Service worker: opens Claude and fills in the handoff
-  page/                  Small functions injected into ChatGPT and Claude pages
+  page/
+    collect-chat.js      Runs inside the ChatGPT page: scrolls and copies the messages
   sites/
     chatgpt.js           ChatGPT selectors + HTML → Conversation
+    html-to-markdown.js  Web page HTML → readable text, shared by all sites
     claude.js            Claude selectors + address for a new chat
   core/                  Pure logic: no DOM, no chrome.* calls
-    conversation.js      The Conversation shape and its validation
+    conversation.js      The Conversation shape, counts and previews
+    errors.js            Expected problems, with a code the popup explains
     clean.js             Removes leftovers and normalises text
     compact.js           Trims a chat to a size budget
     handoff.js           Conversation → final handoff text
@@ -140,8 +143,10 @@ ChatGPT tab → copy chat HTML → parse → Conversation → clean → compact 
 
 - **Site-specific selectors live only in `sites/`.** When ChatGPT changes its page, exactly
   one file needs fixing.
-- **Injected code stays tiny.** It copies HTML out or puts text in. Parsing happens in our own
-  code, where it can be tested.
+- **Injected code only collects or fills.** It scrolls and copies HTML out, or puts text in. It
+  cannot import anything. Parsing happens in our own code (ADR 0002).
+- **ChatGPT has several page layouts at once**, listed in `LAYOUTS` in `sites/chatgpt.js`.
+  Support all of them until one is clearly gone.
 - **Never lose content silently.** If messages look missing (long chats may not be fully
   loaded on the page) or something can't be read, add a warning and show it.
 - **Always leave a way out.** Copy and Download must work even if filling Claude fails.
@@ -258,3 +263,14 @@ Add a short entry here at the end of every phase.
   ChatGPT chat addresses look like `chatgpt.com/c/abc123`, so it checks for that pattern and
   shows the matching message.
 - **Not yet:** it does not read any messages. That is Phase 1.
+
+### Phase 1: Read the ChatGPT chat
+
+- **What was done:** we taught the extension to read the conversation, not just the address.
+- **What it can do now:** it lists every message in the popup, says who wrote each one, shows
+  the names of attached files it can find, and warns you if something seems to be missing.
+- **How it works:** ChatGPT shows only part of a long chat at a time, like a book open at one
+  page. The extension flips back through the pages by scrolling up, copies each one, and then
+  returns to where you were. After that it sorts the copies into "You" and "ChatGPT" and turns
+  tables, code and maths into plain text.
+- **Not yet:** it only shows the chat. Making the text for Claude is Phase 2.

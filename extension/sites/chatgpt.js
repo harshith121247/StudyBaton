@@ -1,7 +1,46 @@
 // Everything that is specific to ChatGPT lives in this file. If ChatGPT changes
 // its addresses or page layout, this is the only file that should need fixing.
 
+import { ReadError } from '../core/errors.js';
+import { htmlToMarkdown } from './html-to-markdown.js';
+
 const CHATGPT_HOST = 'chatgpt.com';
+
+// The part of the address just before a chat's id. Chats made while signed out use 'uc'.
+const CHAT_PATHS = ['c', 'uc'];
+
+/**
+ * ChatGPT has several page layouts at the moment, and different people get different
+ * ones. For each: how to find one block of the chat, and what identifies that block.
+ */
+export const LAYOUTS = [
+  // Signed in, since autumn 2026: one block holds a question and its answer.
+  { selector: '[data-turn-key]', idAttribute: 'data-turn-key' },
+  // Signed out, since autumn 2026: one block per message.
+  { selector: 'li[data-message-role]', idAttribute: 'id' },
+  // The older layout: one block per message.
+  { selector: '[data-testid^="conversation-turn-"]', idAttribute: 'data-testid' },
+  { selector: '[data-message-author-role]', idAttribute: 'data-message-id' },
+];
+
+const MESSAGE_SELECTOR = [
+  '[data-transcript-key^="user-message-"]',
+  '[data-turn-response="answer"]',
+  '[data-message-role="user"], [data-message-role="assistant"]',
+  '[data-message-author-role="user"], [data-message-author-role="assistant"]',
+].join(',');
+
+// Where the actual words are, inside a message.
+const USER_TEXT_SELECTOR = '[data-user-message-bubble]';
+const ASSISTANT_TEXT_SELECTOR = [
+  '[data-markdown-text-style="assistant-message"]:not([data-markdown-text-tone="tertiary"])',
+  '[data-assistant-markdown-root]',
+  '.markdown',
+].join(',');
+const THINKING_SELECTOR = '[data-assistant-reasoning-summary]';
+
+const FILE_NAME =
+  /^[^\n/\\]{1,150}\.(pptx?|pdf|docx?|xlsx?|csv|txt|md|ipynb|py|js|java|c|cpp|zip|png|jpe?g|webp|heic)$/i;
 
 /**
  * Works out what kind of page an address points to.
@@ -25,9 +64,154 @@ export function getPageType(address) {
   }
 
   // '/g/my-gpt/c/abc123' becomes ['g', 'my-gpt', 'c', 'abc123'].
-  // A chat always has 'c' followed by the chat's id at the end.
+  // A chat's address ends with 'c' (or 'uc') followed by the chat's id.
   const parts = url.pathname.split('/').filter((part) => part !== '');
-  const isChat = parts.length >= 2 && parts.at(-2) === 'c';
+  const isChat = CHAT_PATHS.includes(parts.at(-2));
 
   return isChat ? 'chat' : 'chatgpt';
+}
+
+/**
+ * Turns the copied page blocks into a Conversation.
+ *
+ * @param {{ title: string, blocks: string[], reachedStart: boolean, hasGap: boolean }} capture
+ * @param {(html: string) => Document} parseHtml
+ * @returns {import('../core/conversation.js').Conversation}
+ */
+export function parseChat(capture, parseHtml) {
+  if (capture.blocks.length === 0) {
+    throw new ReadError('no_messages_found');
+  }
+
+  const messages = [];
+  const attachments = new Set();
+  let unreadable = 0;
+
+  for (const block of capture.blocks) {
+    const found = findMessages(parseHtml(block));
+    if (found.length === 0) {
+      unreadable += 1;
+    }
+    for (const element of found) {
+      const role = messageRole(element);
+      const files = role === 'user' ? findFileNames(element) : [];
+      files.forEach((name) => attachments.add(name));
+
+      const text = messageText(element, role);
+      if (text !== '') {
+        messages.push({ role, text });
+      } else if (files.length > 0) {
+        messages.push({ role, text: `[Attached: ${files.join(', ')}]` });
+      } else {
+        unreadable += 1;
+        messages.push({ role, text: '[This message could not be read]' });
+      }
+    }
+  }
+
+  if (unreadable >= capture.blocks.length) {
+    throw new ReadError('page_layout_changed');
+  }
+
+  return {
+    source: 'chatgpt',
+    title: cleanTitle(capture.title),
+    messages,
+    attachments: [...attachments],
+    warnings: listWarnings(capture, unreadable),
+  };
+}
+
+function findMessages(document) {
+  return [...document.querySelectorAll(MESSAGE_SELECTOR)].filter(
+    (element) => !element.parentElement?.closest(MESSAGE_SELECTOR),
+  );
+}
+
+function messageRole(element) {
+  const isUser = element.matches(
+    '[data-transcript-key^="user-message-"], [data-message-role="user"], [data-message-author-role="user"]',
+  );
+  return isUser ? 'user' : 'assistant';
+}
+
+function messageText(message, role) {
+  message.querySelectorAll(THINKING_SELECTOR).forEach((element) => element.remove());
+
+  if (role === 'user') {
+    const isOlderLayout = message.matches('[data-message-author-role]');
+    const bubble = message.querySelector(USER_TEXT_SELECTOR);
+    const source = bubble ?? (isOlderLayout ? message : null);
+    return source ? htmlToMarkdown(source, { keepLineBreaks: true }) : '';
+  }
+
+  // An answer can come in several parts.
+  const parts = [...message.querySelectorAll(ASSISTANT_TEXT_SELECTOR)].filter(
+    (part) => !part.parentElement?.closest(ASSISTANT_TEXT_SELECTOR),
+  );
+  const sources = parts.length > 0 ? parts : [message];
+  return sources
+    .map((source) => htmlToMarkdown(source))
+    .filter((text) => text !== '')
+    .join('\n\n');
+}
+
+/** Finds names of files the user attached, looking only outside the typed text. */
+function findFileNames(message) {
+  const names = new Set();
+
+  try {
+    const listed = JSON.parse(message.getAttribute('data-message-attachments') ?? '[]');
+    listed.forEach((file) => file.name && names.add(file.name));
+  } catch {
+    // Not the format we expected. The search below may still find the names.
+  }
+
+  for (const element of message.querySelectorAll('*')) {
+    if (element.closest(USER_TEXT_SELECTOR)) {
+      continue;
+    }
+    const candidates = ['aria-label', 'title', 'alt'].map((name) =>
+      element.getAttribute(name),
+    );
+    if (element.children.length === 0) {
+      candidates.push(element.textContent);
+    }
+    candidates
+      .map((text) => text?.trim() ?? '')
+      .filter((text) => FILE_NAME.test(text))
+      .forEach((name) => names.add(name));
+  }
+  return [...names];
+}
+
+function cleanTitle(title) {
+  // 'ChatGPT' or 'ChatGPT: …' is the site's own title, not the name of this chat.
+  if (/^ChatGPT\s*(:|$)/.test(title)) {
+    return 'Untitled chat';
+  }
+  return (
+    title.replace(/^ChatGPT\s*[-–|]\s*|\s*[-–|]\s*ChatGPT$/g, '').trim() ||
+    'Untitled chat'
+  );
+}
+
+function listWarnings(capture, unreadable) {
+  const warnings = [];
+  if (!capture.reachedStart) {
+    warnings.push(
+      'Reading stopped before the start of the chat, so older messages are missing.',
+    );
+  }
+  if (capture.hasGap) {
+    warnings.push('Some messages in the middle of the chat may be missing.');
+  }
+  if (unreadable > 0) {
+    warnings.push(
+      unreadable === 1
+        ? '1 message could not be read.'
+        : `${unreadable} messages could not be read.`,
+    );
+  }
+  return warnings;
 }

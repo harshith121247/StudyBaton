@@ -7,9 +7,14 @@
   </head>
   <body>
     <h1>Chat Converter</h1>
-    <main role="status">
-      <p id="status-title">Checking this tab…</p>
-      <p id="status-help"></p>
+    <main>
+      <div role="status">
+        <p id="status-title">Checking this tab…</p>
+        <p id="status-help"></p>
+      </div>
+      <ul id="warnings" hidden></ul>
+      <p id="files" hidden></p>
+      <ol id="messages" tabindex="0" aria-label="Messages found" hidden></ol>
     </main>
     <script type="module" src="popup.js"></script>
   </body>

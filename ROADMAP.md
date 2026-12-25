@@ -8,7 +8,7 @@ see. Do not start a phase without approval (see CLAUDE.md §2).
 | #   | Phase                         | You will learn                                 | Milestone | Status |
 | --- | ----------------------------- | ---------------------------------------------- | --------- | ------ |
 | 0   | Setup & hello extension       | Manifest, popup, loading an extension          | v1        | ✅     |
-| 1   | Read the ChatGPT chat         | DOM, selectors, script injection, async/await  | v1        | ⬜     |
+| 1   | Read the ChatGPT chat         | DOM, selectors, script injection, async/await  | v1        | 🟨     |
 | 2   | Build the study handoff       | Arrays, pure functions, testing, context size  | v1        | ⬜     |
 | 3   | Continue in Claude            | Service workers, message passing, storage      | v1        | ⬜     |
 | 4   | Real study use & polish       | Debugging, error handling, accessibility       | v1        | ⬜     |

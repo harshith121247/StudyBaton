@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Operating systems revision</title>
+  </head>
+  <body>
+    <main>
+      <div data-app-action-timeline-scroll>
+        <div data-turn-key="turn-1">
+          <div data-markdown-copy="exclude"><time>Today 2:42 PM</time></div>
+          <div data-transcript-key="user-message-a-0">
+            <h4 class="sr-only" data-conversation-role="user">You said:</h4>
+            <div><span>Unit 3 Deadlocks.pptx</span><span>Presentation</span></div>
+            <div data-user-message-bubble="true">
+              <div class="whitespace-pre-wrap">
+                <p><span>Explain deadlock from my slides.
+Keep it short.</span></p>
+              </div>
+            </div>
+            <button aria-label="Copy message">Copy</button>
+          </div>
+          <div data-history-section="recap:initial" aria-hidden="true">
+            <div data-transcript-key="chatgpt-reasoning-group-0">
+              <div data-markdown-text-style="assistant-message"><p>Let me read the slides first.</p></div>
+            </div>
+          </div>
+          <div data-transcript-key="assistant-message-0" data-turn-response="answer">
+            <h4 class="sr-only" data-conversation-role="assistant">ChatGPT said:</h4>
+            <div data-markdown-text-style="assistant-message">
+              <h2><span>Deadlock</span></h2>
+              <p>
+                A deadlock needs <strong>four</strong> conditions. See
+                <span data-markdown-copy="inline-code">wait()</span> and
+                <a href="https://example.org/os?utm_source=chatgpt.com">this page</a>.
+              </p>
+              <ol>
+                <li><p>Mutual exclusion</p></li>
+                <li><p>Hold and wait</p><ul><li><p>Holds one, wants another</p></li></ul></li>
+              </ol>
+              <div data-markdown-table="true">
+                <div data-markdown-copy="exclude"><button>Copy table</button></div>
+                <table>
+                  <thead><tr><th>State</th><th>Safe?</th></tr></thead>
+                  <tbody><tr><td>A | B</td><td>Yes</td></tr></tbody>
+                </table>
+              </div>
+              <div data-code-block="true" data-language="python">
+                <div data-markdown-copy="exclude">Python <button>Copy code</button></div>
+                <div data-code-block-source="true"><code data-language="python"><span>def wait(s):
+    s.value -= 1
+    return s</span></code></div>
+              </div>
+              <p>
+                Inline <span data-math-source="n \ge 1" data-math-display="false"><span class="katex">n≥1</span></span>
+              </p>
+              <span data-math-source="\sum_{i=1}^{n} R_i" data-math-display="true"><span class="katex-display">sum</span></span>
+              <ul>
+                <li><button role="checkbox" aria-checked="true"></button><p>Read slides</p></li>
+                <li><button role="checkbox" aria-checked="false"></button><p>Practise</p></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div data-turn-key="turn-2">
+          <div data-transcript-key="user-message-b-0">
+            <div data-user-message-bubble="true">What is &lt;b&gt;starvation&lt;/b&gt;?</div>
+          </div>
+          <div data-transcript-key="assistant-message-0" data-turn-response="answer">
+            <div data-markdown-text-style="assistant-message"><p>A process waits forever.</p></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

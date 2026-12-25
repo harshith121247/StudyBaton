@@ -1,0 +1,38 @@
+// The one shape every chat is turned into. Code after this point does not need
+// to know which site a chat came from.
+
+/**
+ * @typedef {{ role: 'user' | 'assistant', text: string }} Message
+ * @typedef {{
+ *   source: 'chatgpt',
+ *   title: string,
+ *   messages: Message[],
+ *   attachments: string[],
+ *   warnings: string[]
+ * }} Conversation
+ */
+
+/**
+ * @param {Conversation} conversation
+ * @returns {{ total: number, user: number, assistant: number }}
+ */
+export function countMessages(conversation) {
+  const user = conversation.messages.filter((message) => message.role === 'user').length;
+  const total = conversation.messages.length;
+  return { total, user, assistant: total - user };
+}
+
+/**
+ * Shortens a message to one line for a list.
+ *
+ * @param {string} text
+ * @param {number} maxLength
+ * @returns {string}
+ */
+export function previewText(text, maxLength) {
+  const oneLine = text.replace(/\s+/g, ' ').trim();
+  if (oneLine.length <= maxLength) {
+    return oneLine;
+  }
+  return `${oneLine.slice(0, maxLength - 1).trimEnd()}…`;
+}

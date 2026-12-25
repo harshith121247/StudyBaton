@@ -1,0 +1,9 @@
+# 0002: Read the chat from the page, by scrolling through it
+
+**Context.** ChatGPT keeps only part of a long chat on the page and loads the rest while you scroll. Copying the page once would silently lose older messages. ChatGPT also has several page layouts in use at the same time.
+
+**Options.** Copy only what is visible; call ChatGPT's private address for chat data; or scroll through the chat and copy as it appears.
+
+**Decision.** Scroll from the newest message to the oldest, copy each block, then return the page to where it was. Stop at once if the user clicks, types or scrolls. Private site addresses stay off limits (CLAUDE.md section 5). This needs the `scripting` permission, approved by the owner on 25 December 2026. With `activeTab`, it only works on the tab where the user clicked the icon.
+
+**Consequences.** Long chats take some seconds, and the page visibly moves. On a very slow connection, older messages may arrive after we stop waiting (3 seconds), so the popup lists the messages from the first one for the user to check. The layouts are listed in `extension/sites/chatgpt.js`; a new ChatGPT design means updating that file.

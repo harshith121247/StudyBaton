@@ -1,6 +1,6 @@
 {
   "name": "chat-converter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Continue a ChatGPT study chat in Claude.",
   "type": "module",
@@ -18,6 +18,7 @@
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
     "globals": "17.15.1",
+    "jsdom": "31.3.0",
     "prettier": "3.10.3"
   }
 }
