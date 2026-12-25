@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+
+  --background: #ffffff;
+  --text: #1c1c1a;
+  --muted: #5f5e5a;
+  --line: #dddcd7;
+  --accent: #1f6f54;
+  --space: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1a;
+    --text: #f0efea;
+    --muted: #aeada6;
+    --line: #3b3a37;
+    --accent: #6fc3a3;
+  }
+}
+
+body {
+  width: 300px;
+  margin: 0;
+  padding: var(--space);
+  background: var(--background);
+  color: var(--text);
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+
+h1 {
+  margin: 0 0 var(--space);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+#status-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* popup.js puts the page type on <body>, so CSS can react to it. */
+body[data-page='chat'] #status-title {
+  color: var(--accent);
+}
+
+#status-help {
+  margin-top: 4px;
+  color: var(--muted);
+}
