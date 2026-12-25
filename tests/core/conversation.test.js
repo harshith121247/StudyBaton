@@ -15,3 +15,7 @@ test('previews fit on one line', () => {
   assert.equal(previewText('  short\n\ntext ', 20), 'short text');
   assert.equal(previewText('a longer piece of text', 10), 'a longer…');
 });
+
+test('previews never cut an emoji in half', () => {
+  assert.equal(previewText('ab😀cd', 4), 'ab😀…');
+});

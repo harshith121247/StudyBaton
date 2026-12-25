@@ -6,4 +6,6 @@
 
 **Decision.** Scroll from the newest message to the oldest, copy each block, then return the page to where it was. Stop at once if the user clicks, types or scrolls. Private site addresses stay off limits (CLAUDE.md section 5). This needs the `scripting` permission, approved by the owner on 25 December 2026. With `activeTab`, it only works on the tab where the user clicked the icon.
 
-**Consequences.** Long chats take some seconds, and the page visibly moves. On a very slow connection, older messages may arrive after we stop waiting (3 seconds), so the popup lists the messages from the first one for the user to check. The layouts are listed in `extension/sites/chatgpt.js`; a new ChatGPT design means updating that file.
+**Exception.** The signed-out page keeps the whole chat on the page, and jumps back to the end when code scrolls it (seen on the live site, 26 December 2026). When nothing is missing there, we copy it without scrolling.
+
+**Consequences.** Long chats take some seconds, and the page visibly moves. On a very slow connection, older messages may arrive after we stop waiting (5 seconds), so the popup lists the messages from the first one for the user to check. The layouts are listed in `extension/sites/chatgpt.js`; a new ChatGPT design means updating that file.

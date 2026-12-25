@@ -6,8 +6,15 @@ import { collectChat } from '../../extension/page/collect-chat.js';
 const TURN_HEIGHT = 500;
 const VIEW_HEIGHT = 800;
 const OPTIONS = {
-  layouts: [{ selector: '[data-turn-key]', idAttribute: 'data-turn-key' }],
+  layouts: [
+    {
+      selector: '[data-turn-key]',
+      idAttribute: 'data-turn-key',
+      loadsWhileScrolling: true,
+    },
+  ],
   renderWaitMs: 1,
+  drawLimitMs: 1000,
   olderMessagesWaitMs: 120,
   timeLimitMs: 5000,
 };
@@ -19,7 +26,17 @@ afterEach(() => GLOBALS.forEach((name) => delete globalThis[name]));
  * Imitates a long ChatGPT page: only turns near the view are on the page, and turns
  * before `loadedFrom` arrive a moment after you reach the top.
  */
-function openLongChat({ turns, loadedFrom = 0, fromBottom = false }) {
+function openLongChat({
+  turns,
+  loadedFrom = 0,
+  fromBottom = false,
+  stuckAt = 0,
+  startAt = Infinity,
+  drawDelayMs = 0,
+  nearby = 0, // how far outside the view turns are still drawn
+  snapsBack = false,
+  change = () => {},
+}) {
   const { window } = new JSDOM('<title>Long chat</title><div id="scroller"></div>');
   const { document } = window;
   Object.assign(globalThis, {
@@ -42,11 +59,16 @@ function openLongChat({ turns, loadedFrom = 0, fromBottom = false }) {
     // Added newest first, to prove the order comes from position and not from the HTML.
     for (let turn = turns - 1; turn >= first; turn -= 1) {
       const top = (turn - first) * TURN_HEIGHT - offset;
-      if (top < VIEW_HEIGHT && top + TURN_HEIGHT > 0) {
+      if (top < VIEW_HEIGHT + nearby && top + TURN_HEIGHT > -nearby) {
         const block = document.createElement('div');
         block.setAttribute('data-turn-key', `t${turn}`);
         block.textContent = `turn ${turn}`;
-        block.getBoundingClientRect = () => ({ top });
+        const drawnAt = offset;
+        block.getBoundingClientRect = () => {
+          const topNow = top + drawnAt - offset;
+          return { top: topNow, bottom: topNow + TURN_HEIGHT };
+        };
+        change(block, turn);
         scroller.append(block);
       }
     }
@@ -59,8 +81,12 @@ function openLongChat({ turns, loadedFrom = 0, fromBottom = false }) {
   });
   scroller.scrollTo = ({ top }) => {
     const wanted = fromBottom ? top + maxOffset() : top;
-    offset = Math.min(Math.max(wanted, 0), maxOffset());
-    draw();
+    offset = snapsBack ? maxOffset() : Math.min(Math.max(wanted, stuckAt), maxOffset());
+    if (drawDelayMs === 0) {
+      draw();
+    } else {
+      setTimeout(draw, drawDelayMs);
+    }
     if (offset === 0 && first > 0) {
       setTimeout(() => {
         const added = Math.min(first, 4);
@@ -71,7 +97,7 @@ function openLongChat({ turns, loadedFrom = 0, fromBottom = false }) {
     }
   };
 
-  offset = maxOffset();
+  offset = Math.min(startAt, maxOffset());
   draw();
   return scroller;
 }
@@ -115,4 +141,70 @@ test('returns no blocks on a page without messages', async () => {
   globalThis.document = window.document;
   const capture = await collectChat(OPTIONS);
   assert.deepEqual(capture.blocks, []);
+});
+
+test('never claims to be complete when scrolling gets stuck half way', async () => {
+  openLongChat({ turns: 30, stuckAt: 4000 });
+  const capture = await collectChat(OPTIONS);
+  assert.equal(capture.reachedStart, false);
+});
+
+test('reports a gap when a message has no id to follow', async () => {
+  openLongChat({
+    turns: 6,
+    change: (block, turn) => turn === 2 && block.setAttribute('data-turn-key', ''),
+  });
+  const capture = await collectChat(OPTIONS);
+  assert.equal(capture.hasGap, true);
+});
+
+test('opening the popup twice stops the first reading and completes the second', async () => {
+  const scroller = openLongChat({ turns: 40 });
+  const topBefore = scroller.scrollTop;
+  const first = collectChat(OPTIONS);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const second = await collectChat(OPTIONS);
+
+  assert.equal((await first).reachedStart, false);
+  assert.deepEqual(idsOf(second), allTurns(40));
+  assert.equal(second.hasGap, false);
+  assert.equal(scroller.scrollTop, topBefore);
+});
+
+test('keeps the newest messages when you start in the middle of a slow page', async () => {
+  openLongChat({ turns: 12, startAt: 4700, drawDelayMs: 15 });
+  const capture = await collectChat({ ...OPTIONS, renderWaitMs: 10 });
+  assert.deepEqual(idsOf(capture), allTurns(12));
+  assert.equal(capture.hasGap, false);
+});
+
+test('reports missing messages when the page only shows blank space for them', async () => {
+  openLongChat({
+    turns: 12,
+    change: (block, turn) => turn < 6 && queueMicrotask(() => block.remove()),
+  });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 30 });
+  assert.equal(capture.reachedStart, false);
+});
+
+test('reads a page that holds the whole chat without scrolling it', async () => {
+  // The signed-out page jumps back to the end whenever code scrolls it.
+  const scroller = openLongChat({ turns: 10, nearby: Infinity, snapsBack: true });
+  let scrolls = 0;
+  scroller.scrollTo = () => {
+    scrolls += 1;
+  };
+  const layouts = [{ ...OPTIONS.layouts[0], loadsWhileScrolling: false }];
+  const capture = await collectChat({ ...OPTIONS, layouts });
+  assert.deepEqual(idsOf(capture), allTurns(10));
+  assert.equal(capture.reachedStart, true);
+  assert.equal(scrolls, 0);
+});
+
+test('still scrolls when part of such a page is missing', async () => {
+  openLongChat({ turns: 30 });
+  const layouts = [{ ...OPTIONS.layouts[0], loadsWhileScrolling: false }];
+  const capture = await collectChat({ ...OPTIONS, layouts });
+  assert.deepEqual(idsOf(capture), allTurns(30));
+  assert.equal(capture.reachedStart, true);
 });

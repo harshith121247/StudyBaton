@@ -6,9 +6,10 @@ const PREVIEW_LENGTH = 140;
 
 const READ_OPTIONS = {
   layouts: LAYOUTS,
-  renderWaitMs: 80,
-  olderMessagesWaitMs: 3000,
-  timeLimitMs: 90000,
+  renderWaitMs: 50,
+  drawLimitMs: 1000,
+  olderMessagesWaitMs: 5000,
+  timeLimitMs: 180000,
 };
 
 const STATUS = {

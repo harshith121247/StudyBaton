@@ -14,12 +14,18 @@ const SKIPPED = [
   '[aria-hidden="true"]',
   '.sr-only',
   '[data-markdown-copy="exclude"]',
+  '[role="tooltip"], [data-message-content-controls]',
+  // The 'You said:' and 'ChatGPT said:' labels.
+  '[data-message-attribution], [data-conversation-role]',
 ].join(',');
+
+const CODE = 'pre, [data-code-block], [data-conversation-component$="-code"]';
 
 const BLOCKS = [
   'address, article, blockquote, details, div, dl, figure, h1, h2, h3, h4, h5, h6, hr',
   'ol, p, pre, section, table, ul',
-  '[data-code-block], [data-math-display="true"], .katex-display',
+  CODE,
+  '[data-math-display="true"], .katex-display',
 ].join(',');
 
 /**
@@ -58,10 +64,20 @@ function renderBlocks(parent, keepLineBreaks) {
 }
 
 function isBlock(node) {
-  if (node.nodeType !== ELEMENT || node.matches(SKIPPED)) {
+  if (node.nodeType !== ELEMENT || node.matches(SKIPPED) || isCodeLabel(node)) {
     return false;
   }
   return node.matches(BLOCKS) || node.querySelector(BLOCKS) !== null;
+}
+
+/** Some pages show the language, such as 'cpp', in its own box just before the code. */
+function isCodeLabel(element) {
+  const code = element.nextElementSibling;
+  return (
+    code?.localName === 'pre' &&
+    code.querySelector('[data-code-language]')?.getAttribute('data-code-language') ===
+      element.textContent.trim()
+  );
 }
 
 /** @returns {string[]} */
@@ -78,7 +94,7 @@ function renderBlock(element, keepLineBreaks) {
   }
 
   const tag = element.localName;
-  if (tag === 'pre' || element.matches('[data-code-block]')) {
+  if (element.matches(CODE)) {
     return [renderCode(element)];
   }
   if (/^h[1-6]$/.test(tag)) {
@@ -111,7 +127,7 @@ function renderInline(node, keepLineBreaks) {
   if (node.nodeType === TEXT) {
     return keepLineBreaks ? node.data : node.data.replace(/\s+/g, ' ');
   }
-  if (node.nodeType !== ELEMENT || node.matches(SKIPPED)) {
+  if (node.nodeType !== ELEMENT || node.matches(SKIPPED) || isCodeLabel(node)) {
     return '';
   }
 
@@ -122,7 +138,7 @@ function renderInline(node, keepLineBreaks) {
 
   // Newer ChatGPT pages mark inline code with an attribute instead of a <code> tag.
   if (node.getAttribute('data-markdown-copy') === 'inline-code') {
-    return wrap(node.textContent, '`');
+    return inlineCode(node.textContent);
   }
 
   const inside = () => renderChildren(node, keepLineBreaks);
@@ -139,7 +155,7 @@ function renderInline(node, keepLineBreaks) {
     case 's':
       return wrap(inside(), '~~');
     case 'code':
-      return wrap(node.textContent, '`');
+      return inlineCode(node.textContent);
     case 'a':
       return renderLink(node, inside());
     case 'img':
@@ -163,6 +179,11 @@ function wrap(text, mark) {
   return `${start}${mark}${content}${mark}${end}`;
 }
 
+/** Code that contains a backtick needs two of them around it. */
+function inlineCode(text) {
+  return wrap(text, text.includes('`') ? '``' : '`');
+}
+
 function isTicked(checkbox) {
   return (
     checkbox.getAttribute('aria-checked') === 'true' || checkbox.hasAttribute('checked')
@@ -172,7 +193,7 @@ function isTicked(checkbox) {
 function renderLink(link, text) {
   const address = link.getAttribute('href') ?? '';
   const label = text.trim();
-  if (label === '' || !/^https?:/.test(address)) {
+  if (label === '' || !/^https?:/.test(address) || !URL.canParse(address)) {
     return text;
   }
   const url = new URL(address);
@@ -226,11 +247,13 @@ function codeText(source) {
 }
 
 function codeLanguage(element) {
-  const named = element.matches('[data-language]')
-    ? element
-    : element.querySelector('[data-language]');
-  if (named) {
-    return named.getAttribute('data-language');
+  for (const name of ['data-language', 'data-code-language']) {
+    const language =
+      element.getAttribute(name) ??
+      element.querySelector(`[${name}]`)?.getAttribute(name);
+    if (language) {
+      return language;
+    }
   }
   const className = element.querySelector('code')?.getAttribute('class') ?? '';
   return className.match(/language-([\w+#-]+)/)?.[1] ?? languageFromHeader(element);
@@ -250,7 +273,8 @@ function languageFromHeader(element) {
 
 function renderList(list, keepLineBreaks) {
   const isNumbered = list.localName === 'ol';
-  const firstNumber = Number(list.getAttribute('start') ?? 1);
+  const start = Number.parseInt(list.getAttribute('start'), 10);
+  const firstNumber = Number.isNaN(start) ? 1 : start;
   const items = [...list.children].filter((child) => child.localName === 'li');
 
   return items

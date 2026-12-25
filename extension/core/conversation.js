@@ -31,8 +31,13 @@ export function countMessages(conversation) {
  */
 export function previewText(text, maxLength) {
   const oneLine = text.replace(/\s+/g, ' ').trim();
-  if (oneLine.length <= maxLength) {
+  // Spreading splits by whole characters, so an emoji is never cut in half.
+  const characters = [...oneLine];
+  if (characters.length <= maxLength) {
     return oneLine;
   }
-  return `${oneLine.slice(0, maxLength - 1).trimEnd()}…`;
+  return `${characters
+    .slice(0, maxLength - 1)
+    .join('')
+    .trimEnd()}…`;
 }

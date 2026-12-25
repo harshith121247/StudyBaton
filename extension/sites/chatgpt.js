@@ -11,16 +11,33 @@ const CHAT_PATHS = ['c', 'uc'];
 
 /**
  * ChatGPT has several page layouts at the moment, and different people get different
- * ones. For each: how to find one block of the chat, and what identifies that block.
+ * ones. For each: how to find one block of the chat, what identifies that block, and
+ * whether older messages are only fetched once you scroll up to them.
  */
 export const LAYOUTS = [
   // Signed in, since autumn 2026: one block holds a question and its answer.
-  { selector: '[data-turn-key]', idAttribute: 'data-turn-key' },
-  // Signed out, since autumn 2026: one block per message.
-  { selector: 'li[data-message-role]', idAttribute: 'id' },
+  {
+    selector: '[data-turn-key]',
+    idAttribute: 'data-turn-key',
+    loadsWhileScrolling: true,
+  },
+  // Signed out, since autumn 2026: one block per message, all on the page at once.
+  {
+    selector: 'li[data-message-role]',
+    idAttribute: 'id',
+    loadsWhileScrolling: false,
+  },
   // The older layout: one block per message.
-  { selector: '[data-testid^="conversation-turn-"]', idAttribute: 'data-testid' },
-  { selector: '[data-message-author-role]', idAttribute: 'data-message-id' },
+  {
+    selector: '[data-testid^="conversation-turn-"]',
+    idAttribute: 'data-testid',
+    loadsWhileScrolling: true,
+  },
+  {
+    selector: '[data-message-author-role]',
+    idAttribute: 'data-message-id',
+    loadsWhileScrolling: true,
+  },
 ];
 
 const MESSAGE_SELECTOR = [
@@ -85,6 +102,7 @@ export function parseChat(capture, parseHtml) {
 
   const messages = [];
   const attachments = new Set();
+  let readable = 0;
   let unreadable = 0;
 
   for (const block of capture.blocks) {
@@ -99,8 +117,10 @@ export function parseChat(capture, parseHtml) {
 
       const text = messageText(element, role);
       if (text !== '') {
+        readable += 1;
         messages.push({ role, text });
       } else if (files.length > 0) {
+        readable += 1;
         messages.push({ role, text: `[Attached: ${files.join(', ')}]` });
       } else {
         unreadable += 1;
@@ -109,7 +129,7 @@ export function parseChat(capture, parseHtml) {
     }
   }
 
-  if (unreadable >= capture.blocks.length) {
+  if (readable === 0) {
     throw new ReadError('page_layout_changed');
   }
 

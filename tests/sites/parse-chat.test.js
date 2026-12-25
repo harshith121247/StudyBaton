@@ -83,3 +83,74 @@ test('warns about anything missing instead of hiding it', () => {
   assert.equal(chat.messages.length, 4);
   assert.equal(chat.warnings.length, 3);
 });
+
+/** One signed-in block: a question and, unless left out, its answer. */
+function pairedBlock(question, answer) {
+  const answerHtml = `<div data-turn-response="answer">
+    <div data-markdown-text-style="assistant-message">${answer}</div></div>`;
+  return `<div data-turn-key="k"><div data-transcript-key="user-message-1">
+    <div data-user-message-bubble>${question}</div></div>
+    ${answer === undefined ? '' : answerHtml}</div>`;
+}
+
+function readBlock(html) {
+  const capture = { title: 't', blocks: [html], reachedStart: true, hasGap: false };
+  return parseChat(capture, parseHtml);
+}
+
+test('a last question without an answer is fine, because the limit was reached', () => {
+  const chat = readBlock(pairedBlock('My last question'));
+  assert.deepEqual(chat.messages, [{ role: 'user', text: 'My last question' }]);
+  assert.deepEqual(chat.warnings, []);
+});
+
+test('keeps the question when the only answer cannot be read', () => {
+  const chat = readBlock(pairedBlock('Why?', ''));
+  assert.equal(chat.messages[0].text, 'Why?');
+  assert.deepEqual(chat.warnings, ['1 message could not be read.']);
+});
+
+test('does not mistake the "ChatGPT said:" label for an answer', () => {
+  const block = `<li data-message-role="assistant" id="1">
+    <h4 data-message-attribution>ChatGPT said:</h4><div><button>Copy</button></div></li>`;
+  assert.throws(() => readBlock(block), { code: 'page_layout_changed' });
+});
+
+test('signed-out code keeps its language and has no stray label', () => {
+  const block = `<li data-message-role="assistant" id="1"><div data-assistant-markdown-root>
+    <div><span><button>Copy code</button></span><div>cpp</div>
+    <pre><code data-code-language="cpp">int a;\n</code></pre></div></div></li>`;
+  assert.equal(readBlock(block).messages[0].text, '```cpp\nint a;\n```');
+});
+
+test('a broken link does not stop the whole chat from being read', () => {
+  const chat = readBlock(
+    pairedBlock('q', '<p><a href="https://[bad">here</a> it is</p>'),
+  );
+  assert.equal(chat.messages[1].text, 'here it is');
+});
+
+test('handles backticks inside inline code and odd list numbers', () => {
+  const chat = readBlock(
+    pairedBlock('q', '<p><code>a`b</code></p><ol start="abc"><li>x</li></ol>'),
+  );
+  assert.equal(chat.messages[1].text, '``a`b``\n\n1. x');
+});
+
+test('keeps other scripts, emoji, indentation and HTML-looking text exactly', () => {
+  const typed = 'नमस्ते తెలుగు مرحبا 😀\n    &lt;img src=x onerror=alert(1)&gt;';
+  const chat = readBlock(pairedBlock(typed, '<p>&lt;script&gt;</p>'));
+  assert.equal(
+    chat.messages[0].text,
+    'नमस्ते తెలుగు مرحبا 😀\n    <img src=x onerror=alert(1)>',
+  );
+  assert.equal(chat.messages[1].text, '<script>');
+});
+
+test('leaves out the toolbar of signed-out HTML code blocks', () => {
+  const block = `<li data-message-role="assistant" id="1"><div data-assistant-markdown-root>
+    <section data-conversation-component="html-code"><div><span>HTML</span>
+    <div><button aria-label="Wrap lines"></button><span role="tooltip">Wrap lines</span></div></div>
+    <div><pre><code data-code-language="html">&lt;b&gt;</code></pre></div></section></div></li>`;
+  assert.equal(readBlock(block).messages[0].text, '```html\n<b>\n```');
+});
