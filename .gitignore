@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+
+# Real chats must never be committed (see CLAUDE.md section 5)
+private/
