@@ -40,24 +40,23 @@ server, no account, no API key, no cost. AI summaries are optional and come afte
    2. **What it does and how it connects**: its job in plain words, what calls it, what it calls.
    3. **How to verify it**: exact commands or clicks, and what the owner should see.
 
-### Teaching agreement
+### Working agreement
 
-The owner knows some JavaScript and is building this to learn. Working code they can't
-explain is not a finished result.
+The owner wants Claude to write the code, and wants to clearly understand what was done.
 
-- **Explain simply first.** Every plan opens with what the phase builds and why, in everyday
-  language. Technical details come after.
-- **Introduce new ideas before using them.** The first time a concept appears (content
-  script, message passing, promises, DOM selectors), explain it in 2–4 sentences with a tiny
-  example, then show where it is used in our code.
-- **Build in small steps.** Each step is one idea and ends with something the owner can run
-  and see.
-- **Prefer clear code over clever code.** No dense one-liners, no pattern that needs a
-  paragraph to justify.
-- **Leave one small exercise per phase** (e.g. "add a word count to the preview"). Offer
-  hints first and the answer only when asked.
-- **When something breaks,** show how to find the cause (console, DevTools, the failing
-  test) before giving the fix.
+- **Claude writes all the code.** Do not set exercises or hand coding steps to the owner.
+- **After every phase, explain it in easy words.** This is required before a phase counts as
+  done. Write for someone who knows only a little JavaScript: short sentences, everyday
+  comparisons, and any technical word explained the first time it is used. Cover:
+  1. What was done in this phase.
+  2. What the extension can do now that it could not do before.
+  3. How it works, step by step, in plain words.
+  4. How the owner can try it, and what they should see.
+  5. Anything that does not work yet, and what comes next.
+- **Save a short version in §10**, so there is one place to read the whole story.
+- **Ask the owner only for what Claude cannot do**, such as trying the extension on a real
+  chat, or a decision that is theirs.
+- **Prefer clear code over clever code**, so the owner can still read it later.
 
 ### Version control
 
@@ -74,7 +73,7 @@ explain is not a finished result.
 
 | Concern       | Choice                                                     | Why                                         |
 | ------------- | ---------------------------------------------------------- | ------------------------------------------- |
-| Language      | Plain JavaScript (ES modules) with JSDoc types             | Matches the owner's level; no compile step  |
+| Language      | Plain JavaScript (ES modules) with JSDoc types             | Easy to read; no compile step               |
 | Extension     | Chrome Manifest V3                                         | Current Chrome extension format             |
 | UI            | HTML + CSS + JavaScript popup, no framework                | One small screen does not need React        |
 | Build         | None: load `extension/` directly into Chrome               | Edit, reload, see the result                |
@@ -239,7 +238,23 @@ ChatGPT tab.
 - [ ] `npm run check` is green, and new logic has tests.
 - [ ] Tried by hand in Chrome.
 - [ ] No new permissions, network calls or runtime dependencies without approval.
-- [ ] New concepts explained, and the phase exercise given.
+- [ ] Phase explained to the owner in easy words, and a short version added to §10.
 - [ ] CLAUDE.md, ADRs and ROADMAP.md status updated where needed.
 - [ ] Plain-English summary delivered (§2.8).
 - [ ] Committed with a Conventional Commit message; no secrets, no private chats.
+
+---
+
+## 10. Phase summaries (easy words)
+
+Add a short entry here at the end of every phase.
+
+### Phase 0: Setup & hello extension
+
+- **What was done:** we made the empty "house" for the project and a small extension with a
+  popup, the little window that opens when you click its icon.
+- **What it can do now:** it tells you whether the tab you are on is a ChatGPT chat.
+- **How it works:** when you click the icon, the popup asks Chrome for the tab's address.
+  ChatGPT chat addresses look like `chatgpt.com/c/abc123`, so it checks for that pattern and
+  shows the matching message.
+- **Not yet:** it does not read any messages. That is Phase 1.
