@@ -18,8 +18,43 @@
         <p>It shows how the page is built. Your words are replaced with "x".</p>
         <pre id="report-text" tabindex="0" aria-label="Problem report"></pre>
       </div>
-      <p id="files" hidden></p>
-      <ol id="messages" tabindex="0" aria-label="Messages found" hidden></ol>
+
+      <form id="handoff" hidden>
+        <label for="goal">What are you trying to finish? (optional)</label>
+        <textarea
+          id="goal"
+          rows="2"
+          maxlength="500"
+          placeholder="Example: Unit 3 before Monday's test"
+        ></textarea>
+
+        <fieldset id="sizes">
+          <legend>How much of the chat?</legend>
+          <label>
+            <input type="radio" name="mode" value="compact" checked />
+            <span>Compact <small id="compact-size"></small></span>
+          </label>
+          <label>
+            <input type="radio" name="mode" value="full" />
+            <span>Full <small id="full-size"></small></span>
+          </label>
+        </fieldset>
+
+        <button id="copy" type="submit">Copy for Claude</button>
+        <button id="download" type="button">Download</button>
+        <p id="next-step" role="status"></p>
+        <p id="files" hidden></p>
+
+        <details>
+          <summary>See what Claude will get</summary>
+          <pre id="preview" tabindex="0" aria-label="Text for Claude"></pre>
+        </details>
+        <details>
+          <summary>See the messages found</summary>
+          <ol id="messages" tabindex="0" aria-label="Messages found"></ol>
+        </details>
+        <button id="read-again" type="button">Read the chat again</button>
+      </form>
     </main>
     <script type="module" src="popup.js"></script>
   </body>

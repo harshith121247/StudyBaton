@@ -1,4 +1,5 @@
-import { countMessages, previewText, summariseFiles } from '../core/conversation.js';
+import { countMessages, previewText, listFiles } from '../core/conversation.js';
+import { buildHandoff, countWords, recentFiles } from '../core/handoff.js';
 import { collectChat } from '../page/collect-chat.js';
 import { getPageType, LAYOUTS, parseChat } from '../sites/chatgpt.js';
 
@@ -17,7 +18,7 @@ const READ_OPTIONS = {
 const STATUS = {
   reading: {
     title: 'Reading your chat…',
-    help: 'The page will scroll by itself. Long chats can take a few minutes. Keep this window open.',
+    help: 'The page will scroll by itself. Long chats can take a few minutes. If this window closes, click the icon again to see the result.',
   },
   chatgpt: {
     title: 'No chat open yet',
@@ -48,12 +49,12 @@ function showStatus({ title, help }) {
   find('status-help').textContent = help;
 }
 
-async function readChat(tabId) {
+async function readChat(tabId, readAgain) {
   // Chrome runs collectChat inside the ChatGPT page and hands back what it returns.
   const [{ result }] = await chrome.scripting.executeScript({
     target: { tabId },
     func: collectChat,
-    args: [READ_OPTIONS],
+    args: [{ ...READ_OPTIONS, readAgain }],
   });
   if (!result) {
     throw new Error('The page returned nothing');
@@ -71,34 +72,111 @@ function showConversation(conversation) {
   });
 
   // textContent shows chat text as plain text, so nothing inside a chat can run here.
-  for (const warning of conversation.warnings) {
-    const item = document.createElement('li');
-    item.textContent = warning;
-    find('warnings').append(item);
-  }
+  find('warnings').replaceChildren(
+    ...conversation.warnings.map((warning) => createElement('li', warning)),
+  );
   find('warnings').hidden = conversation.warnings.length === 0;
 
   find('report').hidden = conversation.problemReport === '';
   find('report-text').textContent = conversation.problemReport;
-  find('copy-report').addEventListener('click', async () => {
+  find('copy-report').onclick = async () => {
     await navigator.clipboard.writeText(conversation.problemReport);
     find('copy-report').textContent = 'Copied';
-  });
+  };
 
-  find('files').textContent = summariseFiles(conversation.attachments);
+  find('messages').replaceChildren(
+    ...conversation.messages.map((message) => {
+      const item = document.createElement('li');
+      item.append(
+        createElement('strong', message.role === 'user' ? 'You' : 'ChatGPT'),
+        createElement('span', previewText(message.text, PREVIEW_LENGTH)),
+      );
+      return item;
+    }),
+  );
+  showHandoff(conversation);
+}
+
+function createElement(name, text) {
+  const element = document.createElement(name);
+  element.textContent = text;
+  return element;
+}
+
+/** Shows the text for Claude and keeps it up to date with the goal and the chosen size. */
+function showHandoff(conversation) {
+  const form = find('handoff');
+  const build = (mode) => buildHandoff(conversation, { mode, goal: find('goal').value });
+  const buildChosen = () => build(form.elements.mode.value);
+
+  const refresh = () => {
+    find('preview').textContent = buildChosen();
+    find('next-step').textContent = '';
+  };
+  form.oninput = refresh;
+  refresh();
+
+  const compactWords = countWords(build('compact'));
+  const fullWords = countWords(build('full'));
+  find('compact-size').textContent = describeSize(compactWords);
+  find('full-size').textContent = describeSize(fullWords);
+  // A short chat is the same in both sizes, so there is nothing to choose.
+  find('sizes').hidden = compactWords >= fullWords;
+
+  find('files').textContent = describeFiles(conversation);
   find('files').hidden = conversation.attachments.length === 0;
 
-  for (const message of conversation.messages) {
-    const speaker = document.createElement('strong');
-    speaker.textContent = message.role === 'user' ? 'You' : 'ChatGPT';
-    const text = document.createElement('span');
-    text.textContent = previewText(message.text, PREVIEW_LENGTH);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      await navigator.clipboard.writeText(buildChosen());
+      find('next-step').textContent =
+        'Copied. Open a new chat in Claude, paste it and send.';
+    } catch {
+      find('next-step').textContent = "Couldn't copy. Use Download instead.";
+    }
+  };
+  find('download').onclick = () => {
+    downloadText(buildChosen(), `StudyBaton ${conversation.title}`);
+    find('next-step').textContent =
+      'Downloaded. Attach the file to a new chat in Claude.';
+  };
+  form.hidden = false;
+}
 
-    const item = document.createElement('li');
-    item.append(speaker, text);
-    find('messages').append(item);
+function describeSize(words) {
+  const rounded = words < 1000 ? words : Math.round(words / 100) * 100;
+  return `about ${rounded.toLocaleString('en')} words`;
+}
+
+function describeFiles(conversation) {
+  const recent = recentFiles(conversation);
+  const note = 'Claude gets the names of your files, not the files.';
+  return recent.length === 0
+    ? `${note} Attach any that you still need.`
+    : `${note} Attach these again, from your latest messages: ${listFiles(recent)}`;
+}
+
+function downloadText(text, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+  // Keep letters and numbers of any language, and drop signs that file names cannot have.
+  const safeName = name.replace(/[^\p{L}\p{M}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ');
+  link.download = `${safeName.slice(0, 80).trim()}.md`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function readAndShow(tabId, readAgain) {
+  find('handoff').hidden = true;
+  find('warnings').hidden = true;
+  find('report').hidden = true;
+  showStatus(STATUS.reading);
+  try {
+    showConversation(await readChat(tabId, readAgain));
+  } catch (error) {
+    showStatus(STATUS[error.code] ?? STATUS.unknown_error);
   }
-  find('messages').hidden = false;
 }
 
 async function start() {
@@ -110,12 +188,8 @@ async function start() {
     return;
   }
 
-  showStatus(STATUS.reading);
-  try {
-    showConversation(await readChat(tab.id));
-  } catch (error) {
-    showStatus(STATUS[error.code] ?? STATUS.unknown_error);
-  }
+  find('read-again').onclick = () => readAndShow(tab.id, true);
+  await readAndShow(tab.id, false);
 }
 
 start();

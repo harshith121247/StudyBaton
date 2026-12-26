@@ -22,7 +22,8 @@
  *   settleMs?: number,
  *   pictureLimitMs?: number,
  *   olderMessagesWaitMs: number,
- *   timeLimitMs: number
+ *   timeLimitMs: number,
+ *   readAgain?: boolean
  * }} options
  * @returns {Promise<{
  *   title: string,
@@ -47,25 +48,47 @@ export async function collectChat(options) {
   /** Two neighbouring block ids → the smallest empty space seen between them. */
   const spaces = new Map();
 
-  // Opening the popup again starts this function again. Stop the earlier run first, or
-  // the two would fight over the scroll position.
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // A popup closes as soon as you click elsewhere, but this keeps running in the page. So
+  // when the popup opens again, join a reading that is under way or reuse a finished one.
   const earlierRun = window.studyBatonRun;
-  let markFinished;
+  if (earlierRun && !options.readAgain) {
+    const isSameChat = earlierRun.path === window.location.pathname;
+    const capture = isSameChat
+      ? await Promise.race([earlierRun.finished, wait(options.timeLimitMs)])
+      : null;
+    if (capture?.reachedStart && capture.blocks.length > 0 && earlierRun.isUpToDate()) {
+      return capture;
+    }
+  }
+  if (earlierRun) {
+    // Two readings at once would fight over the scroll position.
+    earlierRun.stop();
+    await Promise.race([earlierRun.finished, wait(2000)]);
+  }
+
+  let publish;
   window.studyBatonRun = {
+    path: window.location.pathname,
     stop: () => {
       mustStop = true;
     },
     finished: new Promise((resolve) => {
-      markFinished = resolve;
+      publish = resolve;
     }),
+    // A new message, or an answer that has grown, means this reading is old.
+    isUpToDate: () =>
+      visibleBlocks().every(({ id, block }) => {
+        const extraText =
+          block.textContent.length - (copies.get(id)?.textLength ?? -Infinity);
+        return extraText < 40;
+      }),
   };
-
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-  if (earlierRun) {
-    earlierRun.stop();
-    await Promise.race([earlierRun.finished, wait(2000)]);
-  }
+  const finish = (capture) => {
+    publish(capture);
+    return capture;
+  };
 
   async function waitUntil(isReady, limitMs) {
     const deadline = performance.now() + limitMs;
@@ -80,8 +103,7 @@ export async function collectChat(options) {
   await waitUntil(findLayout, options.drawLimitMs);
   const layout = findLayout();
   if (!layout) {
-    markFinished();
-    return { title: document.title, blocks: [], reachedStart: true, hasGap };
+    return finish({ title: document.title, blocks: [], reachedStart: true, hasGap });
   }
 
   // The blocks on the page right now, from top to bottom as you see them.
@@ -241,7 +263,7 @@ export async function collectChat(options) {
     order.slice(1).some((id, i) => isTooLarge(spaces.get(`${order[i]}\n${id}`) ?? 0));
   const hasUnfinished = () => order.some((id) => !copies.get(id).isFinished);
 
-  const finish = (reachedStart) => ({
+  const createCapture = (reachedStart) => ({
     title: document.title,
     blocks: order.map((id) => copies.get(id).html),
     reachedStart,
@@ -251,8 +273,7 @@ export async function collectChat(options) {
   copyVisibleBlocks();
   const scroller = findScroller();
   if (!scroller) {
-    markFinished();
-    return finish(true);
+    return finish(createCapture(true));
   }
 
   // Some layouts count scrolling from the bottom (0 is the newest message, and older
@@ -353,8 +374,7 @@ export async function collectChat(options) {
   }
 
   if (!layout.loadsWhileScrolling && wholeChatIsDrawn()) {
-    markFinished();
-    return finish(true);
+    return finish(createCapture(true));
   }
 
   /** Question → when it came into view, and since when it has stayed the same. */
@@ -517,13 +537,15 @@ export async function collectChat(options) {
     if (reachedStart) {
       await goThroughAgain();
     }
+  } catch (error) {
+    finish(null);
+    throw error;
   } finally {
     userEvents.forEach((name) => window.removeEventListener(name, letUserTakeOver));
     if (!userTookOver) {
       scrollTo(countsFromBottom ? originalTop : scroller.scrollHeight - distanceFromEnd);
     }
-    markFinished();
   }
 
-  return finish(reachedStart);
+  return finish(createCapture(reachedStart));
 }

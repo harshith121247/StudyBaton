@@ -131,7 +131,7 @@ ChatGPT tab → copy chat HTML → parse → Conversation → clean → compact 
 
   ```js
   /**
-   * @typedef {{ role: 'user' | 'assistant', text: string }} Message
+   * @typedef {{ role: 'user' | 'assistant', text: string, files?: string[] }} Message
    * @typedef {{
    *   source: 'chatgpt',
    *   title: string,
@@ -282,3 +282,16 @@ Add a short entry here at the end of every phase.
   saved pages of all three ChatGPT layouts, and on hundreds of random simulated chats.
   **Not tested:** a real PPT or PDF attachment.
 - **Not yet:** it only shows the chat. Making the text for Claude is Phase 2.
+
+### Phase 2: Build the study handoff
+
+- **What was done:** we taught StudyBaton to write a "handover note" for Claude, like the note
+  one teacher leaves for the next.
+- **What it can do now:** you can type what you want to finish, choose Compact or Full, and
+  copy or download the note. The popup shows exactly what Claude will get.
+- **How it works:** the note starts by asking Claude to take over as your tutor. Then come some
+  rules, and then the old chat. Compact keeps all your questions and the last 6 messages, and
+  shortens older long answers. Every cut is marked and lists the topics that were removed.
+- **Reopening is instant:** the result stays in the ChatGPT tab until you refresh or close it.
+- **Not yet:** you still paste it into Claude yourself, and pictures are not included, only
+  their names. Opening Claude with one click is Phase 3.

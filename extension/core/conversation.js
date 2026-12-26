@@ -2,7 +2,7 @@
 // to know which site a chat came from.
 
 /**
- * @typedef {{ role: 'user' | 'assistant', text: string }} Message
+ * @typedef {{ role: 'user' | 'assistant', text: string, files?: string[] }} Message
  * @typedef {{
  *   source: 'chatgpt',
  *   title: string,
@@ -49,9 +49,8 @@ const FILES_SHOWN = 3;
  * @param {string[]} files
  * @returns {string}
  */
-export function summariseFiles(files) {
+export function listFiles(files) {
   const shown = files.slice(0, FILES_SHOWN).join(', ');
   const hidden = files.length - FILES_SHOWN;
-  const count = files.length === 1 ? '1 file' : `${files.length} files`;
-  return `${count}: ${shown}${hidden > 0 ? ` and ${hidden} more` : ''}`;
+  return hidden > 0 ? `${shown} and ${hidden} more` : shown;
 }

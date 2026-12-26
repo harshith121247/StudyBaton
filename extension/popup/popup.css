@@ -6,6 +6,8 @@
   --muted: #5f5e5a;
   --line: #dddcd7;
   --warning: #8a4b00;
+  --accent: #1f6f54;
+  --on-accent: #ffffff;
   --space: 16px;
 }
 
@@ -16,6 +18,8 @@
     --muted: #aeada6;
     --line: #3b3a37;
     --warning: #f0b35f;
+    --accent: #6fc3a3;
+    --on-accent: #10231c;
   }
 }
 
@@ -66,8 +70,9 @@ ol {
 }
 
 #warnings,
+#handoff,
 #files,
-#messages {
+details {
   margin-top: 12px;
 }
 
@@ -109,10 +114,80 @@ button {
   cursor: pointer;
 }
 
+#copy {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+#next-step:not(:empty) {
+  margin-top: 8px;
+  color: var(--accent);
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+fieldset {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+fieldset label {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+legend {
+  padding: 0;
+}
+
+input {
+  accent-color: var(--accent);
+}
+
+small {
+  color: var(--muted);
+}
+
+summary {
+  cursor: pointer;
+}
+
+#preview,
 #messages {
-  max-height: 300px;
+  max-height: 220px;
+  margin: 8px 0 0;
   overflow-y: auto;
   border-top: 1px solid var(--line);
+}
+
+#preview {
+  padding: 8px 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#read-again {
+  margin-top: 12px;
+}
+
+[hidden] {
+  display: none;
 }
 
 #messages li {
