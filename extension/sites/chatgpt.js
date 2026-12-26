@@ -229,7 +229,11 @@ function anyText(message) {
   const copy = message.cloneNode(true);
   copy.querySelectorAll(NOT_WORDS_SELECTOR).forEach((element) => element.remove());
   const text = copy.textContent.replace(/\s+/g, ' ').trim();
-  return FILE_NAME.test(text) ? '' : text;
+  if (FILE_NAME.test(text)) {
+    return '';
+  }
+  // When you select part of the chat and ask about it, that part follows in “ ”.
+  return text.replace(/(\S)\s*“([^“]+)”$/, '$1\n\n[Quoted: “$2”]');
 }
 
 /** Finds names of files the user attached, looking only outside the typed text. */

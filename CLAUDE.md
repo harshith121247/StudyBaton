@@ -275,8 +275,10 @@ Add a short entry here at the end of every phase.
   page. The extension flips back through the pages by scrolling up, copies each one, and then
   returns to where you were. After that it sorts the copies into "You" and "ChatGPT" and turns
   tables, code and maths into plain text.
-- **Tested by Claude (26 December 2026):** saved pages of all three ChatGPT layouts, one
-  public chat on the live site, 17 situations in Chrome, and hundreds of random simulated
-  chats. This found and fixed several bugs, including two where messages could go missing
-  without a warning. **Not tested:** a live signed-in chat, or a real PPT attachment.
+- **Problems we fixed on the way:** a real chat full of screenshots first gave 15 unreadable
+  messages. Pictures load later than text, and questions about a quoted part of the chat are
+  stored in a different place. StudyBaton now waits for pictures and reads quotes too.
+- **Tested:** on the owner's own chat (68 messages, 32 files, all read, 26 December 2026), on
+  saved pages of all three ChatGPT layouts, and on hundreds of random simulated chats.
+  **Not tested:** a real PPT or PDF attachment.
 - **Not yet:** it only shows the chat. Making the text for Claude is Phase 2.

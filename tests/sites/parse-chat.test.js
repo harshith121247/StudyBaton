@@ -212,3 +212,9 @@ test('says when pictures never loaded', () => {
     '1 message has pictures that did not load. Scroll to it in ChatGPT, wait for them, then try again.',
   ]);
 });
+
+test('keeps a quoted part of the chat apart from the question about it', () => {
+  const quoted = '<button><span>how was it m3 here</span><span>“SC = M3”</span></button>';
+  const chat = readBlock(questionBlock(quoted));
+  assert.equal(chat.messages[0].text, 'how was it m3 here\n\n[Quoted: “SC = M3”]');
+});

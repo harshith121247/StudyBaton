@@ -484,6 +484,8 @@ export async function collectChat(options) {
         scrollTo(scroller.scrollTop + scroller.clientHeight * 0.6);
         await waitUntilDrawn();
       }
+      // Copy before waiting too: showing a whole question can move its neighbours away.
+      copyVisibleBlocks();
       await waitForQuestions('up');
       copyVisibleBlocks();
 

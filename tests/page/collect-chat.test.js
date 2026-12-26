@@ -28,6 +28,7 @@ afterEach(() => GLOBALS.forEach((name) => delete globalThis[name]));
  */
 function openLongChat({
   turns,
+  turnHeight = TURN_HEIGHT,
   loadedFrom = 0,
   fromBottom = false,
   stuckAt = 0,
@@ -51,22 +52,22 @@ function openLongChat({
   const scroller = document.getElementById('scroller');
   let first = loadedFrom;
   let offset = 0; // distance scrolled from the oldest loaded turn
-  const height = () => (turns - first) * TURN_HEIGHT;
+  const height = () => (turns - first) * turnHeight;
   const maxOffset = () => height() - VIEW_HEIGHT;
 
   function draw() {
     scroller.replaceChildren();
     // Added newest first, to prove the order comes from position and not from the HTML.
     for (let turn = turns - 1; turn >= first; turn -= 1) {
-      const top = (turn - first) * TURN_HEIGHT - offset;
-      if (top < VIEW_HEIGHT + nearby && top + TURN_HEIGHT > -nearby) {
+      const top = (turn - first) * turnHeight - offset;
+      if (top < VIEW_HEIGHT + nearby && top + turnHeight > -nearby) {
         const block = document.createElement('div');
         block.setAttribute('data-turn-key', `t${turn}`);
         block.textContent = `turn ${turn}`;
         const drawnAt = offset;
         block.getBoundingClientRect = () => {
           const topNow = top + drawnAt - offset;
-          return { top: topNow, bottom: topNow + TURN_HEIGHT };
+          return { top: topNow, bottom: topNow + turnHeight };
         };
         change(block, turn);
         scroller.append(block);
@@ -91,7 +92,7 @@ function openLongChat({
       setTimeout(() => {
         const added = Math.min(first, 4);
         first -= added;
-        offset += added * TURN_HEIGHT;
+        offset += added * turnHeight;
         draw();
       }, 60);
     }
@@ -222,14 +223,20 @@ const QUESTION_HEIGHT = 100;
  * Turns whose picture starts loading only when the question itself is on screen, not
  * just its answer. A spinner shows until then.
  */
-function latePictures(delayMs, withText = false) {
+function latePictures(
+  delayMs,
+  { withText = false, height = QUESTION_HEIGHT, every = 1 } = {},
+) {
   const loaded = new Set();
   return (block, turn) => {
+    if (turn % every !== 0) {
+      return;
+    }
     const question = globalThis.document.createElement('div');
     question.setAttribute('data-question', '');
     question.getBoundingClientRect = () => {
       const { top } = block.getBoundingClientRect();
-      return { top, bottom: top + QUESTION_HEIGHT };
+      return { top, bottom: top + height };
     };
     block.append(question);
     const text = withText ? '<p data-text>explain</p>' : '';
@@ -291,7 +298,7 @@ test('warns when a message between two others never appears', async () => {
 });
 
 test('waits for screenshots that have text next to them', async () => {
-  openLongChat({ turns: 12, change: latePictures(40, true) });
+  openLongChat({ turns: 12, change: latePictures(40, { withText: true }) });
   const capture = await collectChat({ ...OPTIONS, layouts: [PICTURE_LAYOUT] });
   assert.equal(capture.blocks.filter((html) => html.includes('<img')).length, 12);
 });
@@ -305,4 +312,15 @@ test('does not use up its patience while the question is still off screen', asyn
     pictureLimitMs: 200,
   });
   assert.equal(capture.blocks.filter((html) => html.includes('<img')).length, 6);
+});
+
+test('gives no false warning when tall screenshots push other messages away', async () => {
+  openLongChat({
+    turns: 14,
+    turnHeight: 900,
+    change: latePictures(30, { height: 850, every: 2 }),
+  });
+  const capture = await collectChat({ ...OPTIONS, layouts: [PICTURE_LAYOUT] });
+  assert.deepEqual(idsOf(capture), allTurns(14));
+  assert.equal(capture.hasGap, false);
 });
