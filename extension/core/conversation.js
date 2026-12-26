@@ -8,7 +8,8 @@
  *   title: string,
  *   messages: Message[],
  *   attachments: string[],
- *   warnings: string[]
+ *   warnings: string[],
+ *   problemReport: string
  * }} Conversation
  */
 
@@ -40,4 +41,17 @@ export function previewText(text, maxLength) {
     .slice(0, maxLength - 1)
     .join('')
     .trimEnd()}…`;
+}
+
+const FILES_SHOWN = 3;
+
+/**
+ * @param {string[]} files
+ * @returns {string}
+ */
+export function summariseFiles(files) {
+  const shown = files.slice(0, FILES_SHOWN).join(', ');
+  const hidden = files.length - FILES_SHOWN;
+  const count = files.length === 1 ? '1 file' : `${files.length} files`;
+  return `${count}: ${shown}${hidden > 0 ? ` and ${hidden} more` : ''}`;
 }

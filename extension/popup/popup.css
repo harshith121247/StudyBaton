@@ -75,8 +75,28 @@ ol {
   color: var(--warning);
 }
 
-#files {
+#files,
+#report p {
   color: var(--muted);
+}
+
+#report {
+  margin-top: 8px;
+}
+
+#report p {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
 }
 
 #messages {

@@ -1,4 +1,4 @@
-import { countMessages, previewText } from '../core/conversation.js';
+import { countMessages, previewText, summariseFiles } from '../core/conversation.js';
 import { collectChat } from '../page/collect-chat.js';
 import { getPageType, LAYOUTS, parseChat } from '../sites/chatgpt.js';
 
@@ -76,7 +76,13 @@ function showConversation(conversation) {
   }
   find('warnings').hidden = conversation.warnings.length === 0;
 
-  find('files').textContent = `Files: ${conversation.attachments.join(', ')}`;
+  find('report').hidden = conversation.problemReport === '';
+  find('copy-report').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(conversation.problemReport);
+    find('copy-report').textContent = 'Copied';
+  });
+
+  find('files').textContent = summariseFiles(conversation.attachments);
   find('files').hidden = conversation.attachments.length === 0;
 
   for (const message of conversation.messages) {

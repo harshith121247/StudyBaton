@@ -154,3 +154,38 @@ test('leaves out the toolbar of signed-out HTML code blocks', () => {
     <div><pre><code data-code-language="html">&lt;b&gt;</code></pre></div></section></div></li>`;
   assert.equal(readBlock(block).messages[0].text, '```html\n<b>\n```');
 });
+
+/** A signed-in question whose content is not in the usual text bubble. */
+function questionBlock(content) {
+  return `<div data-turn-key="k"><div data-transcript-key="user-message-1">
+    <h4 class="sr-only" data-conversation-role="user">You said:</h4>
+    <div class="group/user-message">${content}</div>
+    <div data-markdown-copy="exclude"><button>Copy</button><time>6:04 PM</time></div></div>
+    <div data-turn-response="answer">
+    <div data-markdown-text-style="assistant-message"><p>ok</p></div></div></div>`;
+}
+
+test('finds typed text that is outside the usual bubble', () => {
+  const outside = readBlock(questionBlock('<div dir="auto">explain these</div>'));
+  assert.equal(outside.messages[0].text, 'explain these');
+
+  const emptyBubble = '<div data-user-message-bubble></div><p>explain these</p>';
+  assert.equal(readBlock(questionBlock(emptyBubble)).messages[0].text, 'explain these');
+});
+
+test('a message with only pictures says so, even when they have no names', () => {
+  const chat = readBlock(questionBlock('<button><img src="a"></button><img src="b">'));
+  assert.equal(chat.messages[0].text, '[2 images attached]');
+  assert.deepEqual(chat.warnings, []);
+  assert.equal(chat.problemReport, '');
+});
+
+test('the problem report shows structure but none of the words', () => {
+  const secret =
+    '<div data-odd="private1"><button aria-label="My secret 42">Hidden words</button></div>';
+  const chat = readBlock(questionBlock(secret));
+  assert.deepEqual(chat.warnings, ['1 message could not be read.']);
+  assert.match(chat.problemReport, /data-odd/);
+  assert.match(chat.problemReport, /<button/);
+  assert.doesNotMatch(chat.problemReport, /secret|Hidden|words|private1|42/i);
+});

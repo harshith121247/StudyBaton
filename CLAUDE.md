@@ -98,6 +98,7 @@ extension/
   sites/
     chatgpt.js           ChatGPT selectors + HTML → Conversation
     html-to-markdown.js  Web page HTML → readable text, shared by all sites
+    problem-report.js    Describes unreadable parts of a page with all words hidden
     claude.js            Claude selectors + address for a new chat
   core/                  Pure logic: no DOM, no chrome.* calls
     conversation.js      The Conversation shape, counts and previews
@@ -136,7 +137,8 @@ ChatGPT tab → copy chat HTML → parse → Conversation → clean → compact 
    *   title: string,
    *   messages: Message[],
    *   attachments: string[],
-   *   warnings: string[]
+   *   warnings: string[],
+   *   problemReport: string
    * }} Conversation
    */
   ```

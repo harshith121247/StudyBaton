@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countMessages, previewText } from '../../extension/core/conversation.js';
+import {
+  countMessages,
+  previewText,
+  summariseFiles,
+} from '../../extension/core/conversation.js';
 
 test('counts messages by speaker', () => {
   const messages = [
@@ -18,4 +22,9 @@ test('previews fit on one line', () => {
 
 test('previews never cut an emoji in half', () => {
   assert.equal(previewText('ab😀cd', 4), 'ab😀…');
+});
+
+test('a long list of files is shortened', () => {
+  assert.equal(summariseFiles(['a.png']), '1 file: a.png');
+  assert.equal(summariseFiles(['a', 'b', 'c', 'd', 'e']), '5 files: a, b, c and 2 more');
 });

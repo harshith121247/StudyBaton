@@ -3,6 +3,7 @@
 
 import { ReadError } from '../core/errors.js';
 import { htmlToMarkdown } from './html-to-markdown.js';
+import { describeProblems } from './problem-report.js';
 
 const CHATGPT_HOST = 'chatgpt.com';
 
@@ -103,12 +104,13 @@ export function parseChat(capture, parseHtml) {
   const messages = [];
   const attachments = new Set();
   let readable = 0;
-  let unreadable = 0;
+  const unreadable = [];
 
   for (const block of capture.blocks) {
-    const found = findMessages(parseHtml(block));
+    const page = parseHtml(block);
+    const found = findMessages(page);
     if (found.length === 0) {
-      unreadable += 1;
+      unreadable.push(page.body);
     }
     for (const element of found) {
       const role = messageRole(element);
@@ -122,8 +124,15 @@ export function parseChat(capture, parseHtml) {
       } else if (files.length > 0) {
         readable += 1;
         messages.push({ role, text: `[Attached: ${files.join(', ')}]` });
+      } else if (element.querySelector('img, canvas, video')) {
+        const count = element.querySelectorAll('img, canvas, video').length;
+        readable += 1;
+        messages.push({
+          role,
+          text: count === 1 ? '[1 image attached]' : `[${count} images attached]`,
+        });
       } else {
-        unreadable += 1;
+        unreadable.push(element);
         messages.push({ role, text: '[This message could not be read]' });
       }
     }
@@ -138,7 +147,8 @@ export function parseChat(capture, parseHtml) {
     title: cleanTitle(capture.title),
     messages,
     attachments: [...attachments],
-    warnings: listWarnings(capture, unreadable),
+    warnings: listWarnings(capture, unreadable.length),
+    problemReport: describeProblems(unreadable),
   };
 }
 
@@ -159,10 +169,10 @@ function messageText(message, role) {
   message.querySelectorAll(THINKING_SELECTOR).forEach((element) => element.remove());
 
   if (role === 'user') {
-    const isOlderLayout = message.matches('[data-message-author-role]');
+    const options = { keepLineBreaks: true };
     const bubble = message.querySelector(USER_TEXT_SELECTOR);
-    const source = bubble ?? (isOlderLayout ? message : null);
-    return source ? htmlToMarkdown(source, { keepLineBreaks: true }) : '';
+    const bubbleText = bubble ? htmlToMarkdown(bubble, options) : '';
+    return bubbleText || textOutsideBubble(message, options);
   }
 
   // An answer can come in several parts.
@@ -174,6 +184,20 @@ function messageText(message, role) {
     .map((source) => htmlToMarkdown(source))
     .filter((text) => text !== '')
     .join('\n\n');
+}
+
+/** Some messages keep their words outside the bubble. File names there are not words. */
+function textOutsideBubble(message, options) {
+  const copy = message.cloneNode(true);
+  copy.querySelectorAll('time').forEach((element) => element.remove());
+  for (const element of copy.querySelectorAll('*')) {
+    const isLabel =
+      element.children.length === 0 && FILE_NAME.test(element.textContent.trim());
+    if (isLabel || element.matches('img')) {
+      element.remove();
+    }
+  }
+  return htmlToMarkdown(copy, options);
 }
 
 /** Finds names of files the user attached, looking only outside the typed text. */
