@@ -159,17 +159,48 @@ test('reports a gap when a message has no id to follow', async () => {
   assert.equal(capture.hasGap, true);
 });
 
-test('opening the popup twice stops the first reading and completes the second', async () => {
+test('opening the popup again joins the reading that is already running', async () => {
   const scroller = openLongChat({ turns: 40 });
   const topBefore = scroller.scrollTop;
   const first = collectChat(OPTIONS);
   await new Promise((resolve) => setTimeout(resolve, 20));
   const second = await collectChat(OPTIONS);
 
-  assert.equal((await first).reachedStart, false);
   assert.deepEqual(idsOf(second), allTurns(40));
-  assert.equal(second.hasGap, false);
+  assert.equal(await first, second);
   assert.equal(scroller.scrollTop, topBefore);
+});
+
+test('remembers a finished reading until the chat changes', async () => {
+  const scroller = openLongChat({ turns: 20 });
+  const first = await collectChat(OPTIONS);
+  let scrolls = 0;
+  const realScrollTo = scroller.scrollTo;
+  scroller.scrollTo = (position) => {
+    scrolls += 1;
+    realScrollTo(position);
+  };
+  assert.equal(await collectChat(OPTIONS), first);
+  assert.equal(scrolls, 0);
+
+  // A new message means the old reading is out of date.
+  scroller.firstElementChild.setAttribute('data-turn-key', 'new');
+  assert.notEqual(await collectChat(OPTIONS), first);
+  assert.ok(scrolls > 0);
+});
+
+test('reads again when asked to, or when the first reading was cut short', async () => {
+  openLongChat({ turns: 40 });
+  const cutShort = collectChat(OPTIONS);
+  const { window } = globalThis;
+  setTimeout(() => window.dispatchEvent(new window.Event('wheel')), 30);
+  assert.equal((await cutShort).reachedStart, false);
+
+  const complete = await collectChat(OPTIONS);
+  assert.deepEqual(idsOf(complete), allTurns(40));
+  const again = await collectChat({ ...OPTIONS, readAgain: true });
+  assert.notEqual(again, complete);
+  assert.deepEqual(idsOf(again), allTurns(40));
 });
 
 test('keeps the newest messages when you start in the middle of a slow page', async () => {

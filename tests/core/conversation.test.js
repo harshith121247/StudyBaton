@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   countMessages,
   previewText,
-  summariseFiles,
+  listFiles,
 } from '../../extension/core/conversation.js';
 
 test('counts messages by speaker', () => {
@@ -25,6 +25,6 @@ test('previews never cut an emoji in half', () => {
 });
 
 test('a long list of files is shortened', () => {
-  assert.equal(summariseFiles(['a.png']), '1 file: a.png');
-  assert.equal(summariseFiles(['a', 'b', 'c', 'd', 'e']), '5 files: a, b, c and 2 more');
+  assert.equal(listFiles(['a.png']), 'a.png');
+  assert.equal(listFiles(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more');
 });

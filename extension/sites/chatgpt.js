@@ -138,13 +138,14 @@ export function parseChat(capture, parseHtml) {
         notLoaded += 1;
       }
 
-      if (text !== '') {
+      if (text !== '' || files.length > 0) {
+        const names = files.length > 0 ? `[Attached: ${files.join(', ')}]` : '';
         readable += 1;
-        const names = files.length > 0 ? `\n[Attached: ${files.join(', ')}]` : '';
-        messages.push({ role, text: text + names });
-      } else if (files.length > 0) {
-        readable += 1;
-        messages.push({ role, text: `[Attached: ${files.join(', ')}]` });
+        messages.push({
+          role,
+          text: [text, names].filter((part) => part !== '').join('\n'),
+          ...(files.length > 0 && { files }),
+        });
       } else if (element.querySelector('img, canvas, video')) {
         const count = element.querySelectorAll('img, canvas, video').length;
         readable += 1;

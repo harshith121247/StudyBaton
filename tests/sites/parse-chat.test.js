@@ -49,7 +49,7 @@ test('reads the signed-out layout and leaves out the thinking notes', () => {
   assert.deepEqual(chat.messages, [
     { role: 'user', text: 'First line\n\nSecond line' },
     { role: 'assistant', text: 'Two words and `malloc`' },
-    { role: 'user', text: '[Attached: diagram.png]' },
+    { role: 'user', text: '[Attached: diagram.png]', files: ['diagram.png'] },
     { role: 'assistant', text: 'That is a resource graph.' },
   ]);
 });
