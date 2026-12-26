@@ -8,7 +8,7 @@ you work in unless told otherwise.
 
 ## 1. What we are building
 
-**Chat Converter** (working name): a Chrome extension for students. When the ChatGPT free
+**StudyBaton**: a Chrome extension for students. When the ChatGPT free
 limit runs out in the middle of studying, one click turns the open chat into a compact
 "study handoff" and opens Claude with it filled in, so studying continues where it stopped.
 

@@ -31,7 +31,7 @@ const STATUS = {
   },
   page_layout_changed: {
     title: "Couldn't read this chat",
-    help: 'ChatGPT may have changed its page. Chat Converter needs an update.',
+    help: 'ChatGPT may have changed its page. StudyBaton needs an update.',
   },
   unknown_error: {
     title: "Couldn't read this chat",

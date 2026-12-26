@@ -1,6 +1,6 @@
 # ROADMAP.md
 
-Phased plan for Chat Converter. Each phase ends with something that works and that you can
+Phased plan for StudyBaton. Each phase ends with something that works and that you can
 see. Do not start a phase without approval (see CLAUDE.md §2).
 
 **Status legend:** ⬜ not started · 🟨 in progress · ✅ done

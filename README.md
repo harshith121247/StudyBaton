@@ -1,4 +1,4 @@
-# Chat Converter
+# StudyBaton
 
 A Chrome extension that turns a ChatGPT study chat into a handoff you can continue in Claude.
 
@@ -9,7 +9,7 @@ A Chrome extension that turns a ChatGPT study chat into a handoff you can contin
 1. Open `chrome://extensions` in Chrome.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose the `extension` folder.
-4. Open a ChatGPT chat, click the puzzle icon in the toolbar, then **Chat Converter**.
+4. Open a ChatGPT chat, click the puzzle icon in the toolbar, then **StudyBaton**.
 
 After changing the code, press the reload icon on the extension's card.
 

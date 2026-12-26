@@ -42,9 +42,9 @@ export async function collectChat(options) {
 
   // Opening the popup again starts this function again. Stop the earlier run first, or
   // the two would fight over the scroll position.
-  const earlierRun = window.chatConverterRun;
+  const earlierRun = window.studyBatonRun;
   let markFinished;
-  window.chatConverterRun = {
+  window.studyBatonRun = {
     stop: () => {
       mustStop = true;
     },
