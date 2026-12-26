@@ -2,14 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Chat Converter</title>
+    <title>StudyBaton</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <h1>Chat Converter</h1>
-    <main role="status">
-      <p id="status-title">Checking this tab…</p>
-      <p id="status-help"></p>
+    <h1>StudyBaton</h1>
+    <main>
+      <div role="status">
+        <p id="status-title">Checking this tab…</p>
+        <p id="status-help"></p>
+      </div>
+      <ul id="warnings" hidden></ul>
+      <div id="report" hidden>
+        <button id="copy-report" type="button">Copy problem report</button>
+        <p>It shows how the page is built. Your words are replaced with "x".</p>
+        <pre id="report-text" tabindex="0" aria-label="Problem report"></pre>
+      </div>
+      <p id="files" hidden></p>
+      <ol id="messages" tabindex="0" aria-label="Messages found" hidden></ol>
     </main>
     <script type="module" src="popup.js"></script>
   </body>

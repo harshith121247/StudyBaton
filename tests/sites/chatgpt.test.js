@@ -14,6 +14,10 @@ test('recognises a chat inside a custom GPT or project', () => {
   assert.equal(getPageType('https://chatgpt.com/g/my-gpt/c/abc123'), 'chat');
 });
 
+test('recognises a chat made while signed out', () => {
+  assert.equal(getPageType('https://chatgpt.com/uc/abc123'), 'chat');
+});
+
 test('ChatGPT pages without an open chat are not chats', () => {
   assert.equal(getPageType('https://chatgpt.com/'), 'chatgpt');
   assert.equal(getPageType('https://chatgpt.com/c/'), 'chatgpt');

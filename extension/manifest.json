@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Chat Converter",
-  "version": "0.1.0",
+  "name": "StudyBaton",
+  "version": "0.2.4",
   "description": "Continue a ChatGPT study chat in Claude.",
-  "permissions": ["activeTab"],
+  "permissions": ["activeTab", "scripting"],
   "action": {
-    "default_title": "Chat Converter",
+    "default_title": "StudyBaton",
     "default_popup": "popup/popup.html"
   }
 }

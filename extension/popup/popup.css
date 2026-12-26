@@ -5,7 +5,7 @@
   --text: #1c1c1a;
   --muted: #5f5e5a;
   --line: #dddcd7;
-  --accent: #1f6f54;
+  --warning: #8a4b00;
   --space: 16px;
 }
 
@@ -15,12 +15,12 @@
     --text: #f0efea;
     --muted: #aeada6;
     --line: #3b3a37;
-    --accent: #6fc3a3;
+    --warning: #f0b35f;
   }
 }
 
 body {
-  width: 300px;
+  width: 340px;
   margin: 0;
   padding: var(--space);
   background: var(--background);
@@ -47,12 +47,85 @@ p {
   font-weight: 600;
 }
 
-/* popup.js puts the page type on <body>, so CSS can react to it. */
-body[data-page='chat'] #status-title {
-  color: var(--accent);
-}
-
 #status-help {
   margin-top: 4px;
   color: var(--muted);
+}
+
+#status-help,
+#files,
+li {
+  overflow-wrap: anywhere;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#warnings,
+#files,
+#messages {
+  margin-top: 12px;
+}
+
+#warnings {
+  color: var(--warning);
+}
+
+#files,
+#report p {
+  color: var(--muted);
+}
+
+#report {
+  margin-top: 8px;
+}
+
+#report p {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+#report-text {
+  max-height: 80px;
+  margin: 8px 0 0;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+#messages {
+  max-height: 300px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+#messages li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#messages strong {
+  display: block;
+  font-size: 12px;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }

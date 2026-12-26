@@ -1,0 +1,529 @@
+/**
+ * Copies the HTML of every message in the chat that is open in the page.
+ *
+ * Chrome runs this function INSIDE the ChatGPT page, so it cannot use imports or
+ * anything else defined outside its own body.
+ *
+ * ChatGPT keeps only part of a long chat on the page and loads the rest while you
+ * scroll. So this starts at the newest message, scrolls up step by step, copies
+ * what appears, and finally puts the page back where it was.
+ *
+ * @param {{
+ *   layouts: {
+ *     selector: string,
+ *     idAttribute: string,
+ *     loadsWhileScrolling: boolean,
+ *     questionSelector?: string,
+ *     contentSelector?: string,
+ *     busySelector?: string
+ *   }[],
+ *   renderWaitMs: number,
+ *   drawLimitMs: number,
+ *   settleMs?: number,
+ *   pictureLimitMs?: number,
+ *   olderMessagesWaitMs: number,
+ *   timeLimitMs: number
+ * }} options
+ * @returns {Promise<{
+ *   title: string,
+ *   blocks: string[],
+ *   reachedStart: boolean,
+ *   hasGap: boolean
+ * }>}
+ */
+export async function collectChat(options) {
+  const POLL_MS = 50;
+  // The live page had at most 186 pixels between messages or around the chat.
+  const LARGEST_NORMAL_SPACE = 250;
+  const EXTRA_SPACE = 60;
+  const startedAt = performance.now();
+
+  /** Block id → its copied HTML. A block is one message, or one question + answer. */
+  const copies = new Map();
+  /** Block ids, oldest first. */
+  let order = [];
+  let hasGap = false;
+  let mustStop = false;
+  /** Two neighbouring block ids → the smallest empty space seen between them. */
+  const spaces = new Map();
+
+  // Opening the popup again starts this function again. Stop the earlier run first, or
+  // the two would fight over the scroll position.
+  const earlierRun = window.studyBatonRun;
+  let markFinished;
+  window.studyBatonRun = {
+    stop: () => {
+      mustStop = true;
+    },
+    finished: new Promise((resolve) => {
+      markFinished = resolve;
+    }),
+  };
+
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  if (earlierRun) {
+    earlierRun.stop();
+    await Promise.race([earlierRun.finished, wait(2000)]);
+  }
+
+  async function waitUntil(isReady, limitMs) {
+    const deadline = performance.now() + limitMs;
+    while (!isReady() && performance.now() < deadline) {
+      await wait(POLL_MS);
+    }
+    return isReady();
+  }
+
+  const findLayout = () =>
+    options.layouts.find(({ selector }) => document.querySelector(selector));
+  await waitUntil(findLayout, options.drawLimitMs);
+  const layout = findLayout();
+  if (!layout) {
+    markFinished();
+    return { title: document.title, blocks: [], reachedStart: true, hasGap };
+  }
+
+  // The blocks on the page right now, from top to bottom as you see them.
+  function visibleBlocks() {
+    const blocks = [...document.querySelectorAll(layout.selector)]
+      .filter((block) => !block.parentElement?.closest(layout.selector))
+      .map((block) => ({
+        id: block.getAttribute(layout.idAttribute),
+        top: block.getBoundingClientRect().top,
+        bottom: block.getBoundingClientRect().bottom,
+        block,
+      }));
+    // Without its own id, a block cannot be told apart from the others.
+    const usable = blocks.filter(({ id }) => id);
+    if (new Set(usable.map(({ id }) => id)).size !== blocks.length) {
+      hasGap = true;
+    }
+    return usable.sort((a, b) => a.top - b.top);
+  }
+
+  // False while a question is still an empty box, for example because its pictures are
+  // loading. Pictures arrive later than text.
+  function isFinished(block) {
+    if (block.textContent.trim() === '') {
+      return false;
+    }
+    return questionsIn(block).every(isLoaded);
+  }
+
+  function questionsIn(block) {
+    return layout.questionSelector
+      ? [...block.querySelectorAll(layout.questionSelector)]
+      : [];
+  }
+
+  function isLoaded(question) {
+    return (
+      question.querySelector(layout.contentSelector) !== null &&
+      question.querySelector(layout.busySelector) === null
+    );
+  }
+
+  /** A block id, or a pair of them → when we first had to wait for it. */
+  const firstSeen = new Map();
+
+  // Some things never look finished, so do not wait for the same one forever.
+  function isWorthWaitingFor(key) {
+    if (!firstSeen.has(key)) {
+      firstSeen.set(key, performance.now());
+    }
+    return performance.now() - firstSeen.get(key) < 3 * options.drawLimitMs;
+  }
+
+  function copyBlock(id, block) {
+    const clone = block.cloneNode(true);
+    questionsIn(clone).forEach((question) => {
+      if (question.querySelector(layout.busySelector)) {
+        question.setAttribute('data-still-loading', '');
+      }
+    });
+    clone.querySelectorAll('svg, script, style').forEach((element) => element.remove());
+    const copy = {
+      textLength: block.textContent.length,
+      html: clone.outerHTML,
+      isFinished: isFinished(block),
+    };
+    // A block can be half empty at first, so keep the fullest copy we have seen. Pictures
+    // add no text, so with equal text the longer HTML wins.
+    const previous = copies.get(id);
+    const isFuller = () => {
+      if (copy.isFinished !== previous.isFinished) {
+        return copy.isFinished;
+      }
+      if (copy.textLength !== previous.textLength) {
+        return copy.textLength > previous.textLength;
+      }
+      return copy.html.length > previous.html.length;
+    };
+    if (!previous || isFuller()) {
+      copies.set(id, copy);
+    }
+  }
+
+  // The empty space between each message on the page and the one below it.
+  function measureSpaces(blocks) {
+    return blocks.slice(1).map((block, i) => {
+      const above = blocks[i];
+      const space = block.top - above.bottom;
+      const isNormal = space <= EXTRA_SPACE || belongsTo(above, block);
+      return { pair: `${above.id}\n${block.id}`, space: isNormal ? 0 : space };
+    });
+  }
+
+  // Chats have the same space between most messages. Clearly more than that means another
+  // message probably belongs there.
+  function isTooLarge(space) {
+    const sorted = [...spaces.values()].sort((a, b) => a - b);
+    const usual = sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
+    return space > usual + EXTRA_SPACE;
+  }
+
+  // The box around a message can be taller than the message itself. That space is normal.
+  function belongsTo(above, below) {
+    const x = above.block.getBoundingClientRect().left + 20;
+    const y = (above.bottom + below.top) / 2;
+    const box = above.block.parentElement;
+    const element = document.elementFromPoint?.(x, y);
+    return Boolean(element && box.contains(element) && !box.contains(below.block));
+  }
+
+  function copyVisibleBlocks() {
+    const visible = visibleBlocks();
+    const ids = visible.map(({ id }) => id);
+    visible.forEach(({ id, block }) => copyBlock(id, block));
+    measureSpaces(visible).forEach(({ pair, space }) => {
+      spaces.set(pair, Math.min(space, spaces.get(pair) ?? Infinity));
+    });
+
+    const known = new Set(order);
+    if (ids.length === 0 || ids.every((id) => known.has(id))) {
+      return;
+    }
+
+    const firstShared = ids.findIndex((id) => known.has(id));
+    if (firstShared === -1) {
+      // Nothing links this view to the last one, so something may be missing.
+      hasGap = hasGap || order.length > 0;
+      order = [...ids, ...order];
+      return;
+    }
+
+    // Put each new block next to a neighbour whose place we already know.
+    order.splice(order.indexOf(ids[firstShared]), 0, ...ids.slice(0, firstShared));
+    for (let i = firstShared + 1; i < ids.length; i += 1) {
+      if (!known.has(ids[i])) {
+        order.splice(order.indexOf(ids[i - 1]) + 1, 0, ids[i]);
+      }
+    }
+  }
+
+  function findScroller() {
+    let element = document.querySelector(layout.selector).parentElement;
+    while (element && element !== document.body) {
+      const { overflowY } = getComputedStyle(element);
+      const canScroll = overflowY === 'auto' || overflowY === 'scroll';
+      if (canScroll && element.scrollHeight > element.clientHeight + 1) {
+        return element;
+      }
+      element = element.parentElement;
+    }
+    const page = document.scrollingElement;
+    return page?.scrollHeight > page?.clientHeight + 1 ? page : null;
+  }
+
+  // A space matters only while the two messages around it are still neighbours.
+  const hasOpenSpace = () =>
+    order.slice(1).some((id, i) => isTooLarge(spaces.get(`${order[i]}\n${id}`) ?? 0));
+  const hasUnfinished = () => order.some((id) => !copies.get(id).isFinished);
+
+  const finish = (reachedStart) => ({
+    title: document.title,
+    blocks: order.map((id) => copies.get(id).html),
+    reachedStart,
+    hasGap: hasGap || hasOpenSpace(),
+  });
+
+  copyVisibleBlocks();
+  const scroller = findScroller();
+  if (!scroller) {
+    markFinished();
+    return finish(true);
+  }
+
+  // Some layouts count scrolling from the bottom (0 is the newest message, and older
+  // ones are negative). Subtracting always moves towards older messages in both.
+  const scrollTo = (top) => scroller.scrollTo({ top, behavior: 'instant' });
+  const countsFromBottom = getComputedStyle(scroller).flexDirection === 'column-reverse';
+  const distanceFromEnd = scroller.scrollHeight - scroller.scrollTop;
+  const originalTop = scroller.scrollTop;
+  const isAtStart = () => {
+    const distance = scroller.scrollHeight - scroller.clientHeight;
+    return scroller.scrollTop <= (countsFromBottom ? 2 - distance : 2);
+  };
+
+  // After a scroll the page needs a moment to swap in other messages. Until then the old
+  // ones are out of view, leaving an empty space at the top of the visible area.
+  function viewEdges() {
+    const top =
+      scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    return { viewTop: top, viewBottom: top + scroller.clientHeight };
+  }
+
+  function isInView({ top, bottom }) {
+    const { viewTop, viewBottom } = viewEdges();
+    return top < viewBottom && bottom > viewTop;
+  }
+
+  // Above the first message there can be normal page text, such as a menu or a notice.
+  // Bars that stay in place while scrolling do not count.
+  function seesTextBeforeChat() {
+    const firstBlock = document.querySelector(layout.selector);
+    if (!firstBlock) {
+      return false;
+    }
+    const staysInPlace = (element) => {
+      for (let part = element; part && part !== scroller; part = part.parentElement) {
+        if (['sticky', 'fixed'].includes(getComputedStyle(part).position)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    return [...scroller.querySelectorAll('*')].some(
+      (element) =>
+        element.children.length === 0 &&
+        element.textContent.trim() !== '' &&
+        firstBlock.compareDocumentPosition(element) &
+          window.Node.DOCUMENT_POSITION_PRECEDING &&
+        isInView(element.getBoundingClientRect()) &&
+        element.getBoundingClientRect().width > 0 &&
+        !staysInPlace(element),
+    );
+  }
+
+  function isDrawn() {
+    const { viewTop } = viewEdges();
+    const blocks = visibleBlocks();
+    const inView = blocks.filter(isInView);
+    if (inView.length === 0 && seesTextBeforeChat()) {
+      return true;
+    }
+    const topIsFilled = isAtStart() || blocks.some(({ top }) => top <= viewTop + 60);
+    return (
+      inView.length > 0 &&
+      topIsFilled &&
+      inView.every(({ block }) => block.textContent.trim() !== '') &&
+      !measureSpaces(blocks).some(
+        ({ pair, space }) => isTooLarge(space) && isWorthWaitingFor(pair),
+      )
+    );
+  }
+
+  // True when the messages follow each other from the start of the page to its end, with
+  // no large blank space where others should be.
+  function wholeChatIsDrawn() {
+    const blocks = visibleBlocks();
+    const { viewTop } = viewEdges();
+    const hiddenHeight = scroller.scrollHeight - scroller.clientHeight;
+    const scrolled = scroller.scrollTop + (countsFromBottom ? hiddenHeight : 0);
+    const pageTop = viewTop - scrolled;
+    const edges = [
+      pageTop,
+      ...blocks.flatMap(({ top, bottom }) => [top, bottom]),
+      pageTop + scroller.scrollHeight,
+    ];
+    // edges holds pairs: the end of one thing, then the start of the next.
+    const largestSpace = Math.max(
+      ...edges.flatMap((edge, i) => (i % 2 === 0 ? [edges[i + 1] - edge] : [])),
+    );
+    return (
+      largestSpace < LARGEST_NORMAL_SPACE &&
+      blocks.every(({ block }) => isFinished(block))
+    );
+  }
+
+  async function waitUntilDrawn() {
+    await wait(options.renderWaitMs);
+    return waitUntil(() => isDrawn() || mustStop, options.drawLimitMs);
+  }
+
+  if (!layout.loadsWhileScrolling && wholeChatIsDrawn()) {
+    markFinished();
+    return finish(true);
+  }
+
+  /** Question → when it came into view, and since when it has stayed the same. */
+  let watched = new Map();
+
+  // Questions on screen that are still loading or have only just changed.
+  function pendingQuestions() {
+    const now = performance.now();
+    return visibleBlocks().flatMap(({ id, block }) =>
+      questionsIn(block).filter((question, i) => {
+        if (!isInView(question.getBoundingClientRect())) {
+          return false;
+        }
+        const key = `${id}\n${i}`;
+        const size = question.innerHTML.length;
+        const before = watched.get(key) ?? { since: now, size, sameSince: now };
+        const sameSince = before.size === size ? before.sameSince : now;
+        watched.set(key, { since: before.since, size, sameSince });
+
+        const gaveUp = now - before.since >= (options.pictureLimitMs ?? 1000);
+        const isSettled = now - sameSince >= (options.settleMs ?? 0);
+        return !gaveUp && !(isLoaded(question) && isSettled);
+      }),
+    );
+  }
+
+  // Screenshots start loading only once they are on screen, so show the whole question
+  // and then wait for it.
+  async function waitForQuestions(direction) {
+    const [question] = pendingQuestions();
+    if (!question) {
+      return;
+    }
+    const { viewTop, viewBottom } = viewEdges();
+    const { top, bottom } = question.getBoundingClientRect();
+    if (direction === 'up' && top < viewTop) {
+      scrollTo(scroller.scrollTop - (viewTop - top) - 20);
+    } else if (direction === 'down' && bottom > viewBottom && top > viewTop) {
+      const distance = Math.min(bottom - viewBottom, top - viewTop);
+      scrollTo(scroller.scrollTop + distance);
+    }
+    await wait(options.renderWaitMs);
+    await waitUntil(
+      () => pendingQuestions().length === 0 || mustStop,
+      2 * (options.pictureLimitMs ?? 1000),
+    );
+  }
+
+  // The page can grow while it draws, so keep going down until the last message on the
+  // page has stayed the same a few times in a row.
+  async function goToNewestMessage() {
+    scrollTo(scroller.scrollHeight);
+    await wait(options.renderWaitMs * 5);
+    let lastId = null;
+    let timesTheSame = 0;
+    for (let tries = 0; tries < 20 && timesTheSame < 3 && !mustStop; tries += 1) {
+      const heightBefore = scroller.scrollHeight;
+      scrollTo(scroller.scrollHeight);
+      await waitUntilDrawn();
+      const id = visibleBlocks().at(-1)?.id;
+      const isSame = id === lastId && scroller.scrollHeight === heightBefore;
+      timesTheSame = isSame ? timesTheSame + 1 : 0;
+      lastId = id;
+    }
+  }
+
+  // Slow pictures and messages are usually ready the second time they come into view.
+  async function goThroughAgain() {
+    let topBefore = null;
+    watched = new Map();
+    while (
+      !mustStop &&
+      scroller.scrollTop !== topBefore &&
+      (hasUnfinished() || hasOpenSpace()) &&
+      performance.now() - startedAt < options.timeLimitMs
+    ) {
+      topBefore = scroller.scrollTop;
+      copyVisibleBlocks();
+      scrollTo(topBefore + Math.max(scroller.clientHeight * 0.85, 200));
+      await waitUntilDrawn();
+      await waitForQuestions('down');
+      copyVisibleBlocks();
+    }
+  }
+
+  const seesKnownBlock = () => visibleBlocks().some(({ id }) => order.includes(id));
+
+  // If the user clicks, types or scrolls, let them have the page back at once.
+  let userTookOver = false;
+  const letUserTakeOver = () => {
+    userTookOver = true;
+    mustStop = true;
+  };
+  const userEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  userEvents.forEach((name) =>
+    window.addEventListener(name, letUserTakeOver, { passive: true }),
+  );
+
+  let reachedStart = false;
+  let stuckSteps = 0;
+  let blankSteps = 0;
+  try {
+    await goToNewestMessage();
+    await waitForQuestions('up');
+    order = [];
+    copyVisibleBlocks();
+
+    while (!mustStop && performance.now() - startedAt < options.timeLimitMs) {
+      const topBefore = scroller.scrollTop;
+      const heightBefore = scroller.scrollHeight;
+      scrollTo(topBefore - Math.max(scroller.clientHeight * 0.85, 200));
+      await waitUntilDrawn();
+
+      // Blank space that never fills in means the page is not loading those messages.
+      const isBlank = !visibleBlocks().some(isInView) && !seesTextBeforeChat();
+      blankSteps = isBlank ? blankSteps + 1 : 0;
+      if (blankSteps === 8) {
+        break;
+      }
+
+      // If the page jumped too far, step back down until we see a message we know.
+      for (
+        let tries = 0;
+        tries < 4 && !mustStop && blankSteps === 0 && !seesKnownBlock();
+        tries += 1
+      ) {
+        scrollTo(scroller.scrollTop + scroller.clientHeight * 0.6);
+        await waitUntilDrawn();
+      }
+      // Copy before waiting too: showing a whole question can move its neighbours away.
+      copyVisibleBlocks();
+      await waitForQuestions('up');
+      copyVisibleBlocks();
+
+      if (scroller.scrollTop < topBefore) {
+        stuckSteps = 0;
+        continue;
+      }
+      if (!isAtStart()) {
+        // The page sometimes corrects its position while drawing. If it will not move
+        // after several tries, stop and report the chat as incomplete.
+        stuckSteps += 1;
+        if (stuckSteps === 5) {
+          break;
+        }
+        continue;
+      }
+
+      // We are at the top. Older messages may still be on their way.
+      const moreArrived = await waitUntil(
+        () => scroller.scrollHeight !== heightBefore || mustStop,
+        options.olderMessagesWaitMs,
+      );
+      copyVisibleBlocks();
+      if (!moreArrived) {
+        reachedStart = blankSteps === 0;
+        break;
+      }
+    }
+    if (reachedStart) {
+      await goThroughAgain();
+    }
+  } finally {
+    userEvents.forEach((name) => window.removeEventListener(name, letUserTakeOver));
+    if (!userTookOver) {
+      scrollTo(countsFromBottom ? originalTop : scroller.scrollHeight - distanceFromEnd);
+    }
+    markFinished();
+  }
+
+  return finish(reachedStart);
+}
