@@ -212,23 +212,38 @@ test('still scrolls when part of such a page is missing', async () => {
 const PICTURE_LAYOUT = {
   ...OPTIONS.layouts[0],
   questionSelector: '[data-question]',
-  contentSelector: 'img',
+  contentSelector: 'img, [data-text]',
+  busySelector: '[role="progressbar"]',
 };
 
-/** Turns whose picture appears some time after the turn itself. */
-function latePictures(delayMs) {
+const QUESTION_HEIGHT = 100;
+
+/**
+ * Turns whose picture starts loading only when the question itself is on screen, not
+ * just its answer. A spinner shows until then.
+ */
+function latePictures(delayMs, withText = false) {
   const loaded = new Set();
   return (block, turn) => {
     const question = globalThis.document.createElement('div');
     question.setAttribute('data-question', '');
+    question.getBoundingClientRect = () => {
+      const { top } = block.getBoundingClientRect();
+      return { top, bottom: top + QUESTION_HEIGHT };
+    };
     block.append(question);
+    const text = withText ? '<p data-text>explain</p>' : '';
     const show = () => {
       loaded.add(turn);
-      question.innerHTML = '<img alt="slide.png">';
+      question.innerHTML = `${text}<img alt="slide.png">`;
     };
     if (loaded.has(turn)) {
       show();
-    } else {
+      return;
+    }
+    question.innerHTML = `${text}<i role="progressbar"></i>`;
+    const { top, bottom } = question.getBoundingClientRect();
+    if (top < VIEW_HEIGHT && bottom > 0) {
       setTimeout(show, delayMs);
     }
   };
@@ -273,4 +288,21 @@ test('warns when a message between two others never appears', async () => {
   openLongChat({ turns: 12, nearby: 600, change: hideTurn(5, () => true) });
   const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
   assert.equal(capture.hasGap, true);
+});
+
+test('waits for screenshots that have text next to them', async () => {
+  openLongChat({ turns: 12, change: latePictures(40, true) });
+  const capture = await collectChat({ ...OPTIONS, layouts: [PICTURE_LAYOUT] });
+  assert.equal(capture.blocks.filter((html) => html.includes('<img')).length, 12);
+});
+
+test('does not use up its patience while the question is still off screen', async () => {
+  openLongChat({ turns: 6, nearby: 2000, change: latePictures(60) });
+  const capture = await collectChat({
+    ...OPTIONS,
+    layouts: [PICTURE_LAYOUT],
+    drawLimitMs: 25,
+    pictureLimitMs: 200,
+  });
+  assert.equal(capture.blocks.filter((html) => html.includes('<img')).length, 6);
 });

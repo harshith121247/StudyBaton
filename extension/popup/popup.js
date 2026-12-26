@@ -8,14 +8,16 @@ const READ_OPTIONS = {
   layouts: LAYOUTS,
   renderWaitMs: 50,
   drawLimitMs: 1500,
+  settleMs: 400,
+  pictureLimitMs: 6000,
   olderMessagesWaitMs: 5000,
-  timeLimitMs: 180000,
+  timeLimitMs: 300000,
 };
 
 const STATUS = {
   reading: {
     title: 'Reading your chat…',
-    help: 'The page will scroll by itself. Long chats can take a minute or two. Keep this window open.',
+    help: 'The page will scroll by itself. Long chats can take a few minutes. Keep this window open.',
   },
   chatgpt: {
     title: 'No chat open yet',
@@ -77,6 +79,7 @@ function showConversation(conversation) {
   find('warnings').hidden = conversation.warnings.length === 0;
 
   find('report').hidden = conversation.problemReport === '';
+  find('report-text').textContent = conversation.problemReport;
   find('copy-report').addEventListener('click', async () => {
     await navigator.clipboard.writeText(conversation.problemReport);
     find('copy-report').textContent = 'Copied';

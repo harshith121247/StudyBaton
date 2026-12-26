@@ -8,6 +8,6 @@
 
 **Exception.** The signed-out page keeps the whole chat on the page, and jumps back to the end when code scrolls it (seen on the live site, 26 December 2026). When nothing is missing there, we copy it without scrolling.
 
-**Slow pictures (26 December 2026).** A real chat full of screenshots gave 68 messages once and 64 the next time. Pictures and some messages appear later than the text around them. So we wait for them, keep the fullest copy, compare the space between messages with the chat's usual spacing, and go through the chat a second time if anything still looks unfinished.
+**Slow pictures (26 December 2026).** A real chat full of screenshots gave 68 messages once and 64 the next time. Pictures and some messages appear later than the text around them. So we wait for them, keep the fullest copy, compare the space between messages with the chat's usual spacing, and go through the chat a second time if anything still looks unfinished. Waiting for a question starts only when the question itself is on screen, because its pictures load only then.
 
 **Consequences.** Long chats take some seconds, and the page visibly moves. On a very slow connection, older messages may arrive after we stop waiting (5 seconds), so the popup lists the messages from the first one for the user to check. The layouts are listed in `extension/sites/chatgpt.js`; a new ChatGPT design means updating that file.

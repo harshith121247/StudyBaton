@@ -24,6 +24,11 @@ export const LAYOUTS = [
     loadsWhileScrolling: true,
     questionSelector: '[data-transcript-key^="user-message-"]',
     contentSelector: 'img, canvas, video, [data-user-message-bubble]',
+    busySelector: [
+      '[role="progressbar"], [aria-busy="true"]',
+      '[class*="animate-spin"], [class*="animate-pulse"]',
+      '[class*="shimmer"], [class*="skeleton"], [class*="spinner"]',
+    ].join(','),
   },
   // Signed out, since autumn 2026: one block per message, all on the page at once.
   {
@@ -57,6 +62,12 @@ const ASSISTANT_TEXT_SELECTOR = [
   '[data-markdown-text-style="assistant-message"]:not([data-markdown-text-tone="tertiary"])',
   '[data-assistant-markdown-root]',
   '.markdown',
+].join(',');
+const NOT_WORDS_SELECTOR = [
+  'time, script, style, img',
+  '.sr-only, [role="tooltip"]',
+  '[data-conversation-role], [data-message-attribution]',
+  '[data-markdown-copy="exclude"], [data-message-content-controls]',
 ].join(',');
 const THINKING_SELECTOR = '[data-assistant-reasoning-summary]';
 
@@ -107,6 +118,7 @@ export function parseChat(capture, parseHtml) {
   const messages = [];
   const attachments = new Set();
   let readable = 0;
+  let notLoaded = 0;
   const unreadable = [];
 
   for (const block of capture.blocks) {
@@ -121,9 +133,15 @@ export function parseChat(capture, parseHtml) {
       files.forEach((name) => attachments.add(name));
 
       const text = messageText(element, role);
+      const isLoading = element.matches('[data-still-loading]');
+      if (isLoading) {
+        notLoaded += 1;
+      }
+
       if (text !== '') {
         readable += 1;
-        messages.push({ role, text });
+        const names = files.length > 0 ? `\n[Attached: ${files.join(', ')}]` : '';
+        messages.push({ role, text: text + names });
       } else if (files.length > 0) {
         readable += 1;
         messages.push({ role, text: `[Attached: ${files.join(', ')}]` });
@@ -134,6 +152,9 @@ export function parseChat(capture, parseHtml) {
           role,
           text: count === 1 ? '[1 image attached]' : `[${count} images attached]`,
         });
+      } else if (isLoading) {
+        readable += 1;
+        messages.push({ role, text: '[Pictures or files that did not load]' });
       } else {
         unreadable.push(element);
         messages.push({ role, text: '[This message could not be read]' });
@@ -150,7 +171,7 @@ export function parseChat(capture, parseHtml) {
     title: cleanTitle(capture.title),
     messages,
     attachments: [...attachments],
-    warnings: listWarnings(capture, unreadable.length),
+    warnings: listWarnings(capture, unreadable.length, notLoaded),
     problemReport: describeProblems(unreadable),
   };
 }
@@ -175,7 +196,7 @@ function messageText(message, role) {
     const options = { keepLineBreaks: true };
     const bubble = message.querySelector(USER_TEXT_SELECTOR);
     const bubbleText = bubble ? htmlToMarkdown(bubble, options) : '';
-    return bubbleText || textOutsideBubble(message, options);
+    return bubbleText || textOutsideBubble(message, options) || anyText(message);
   }
 
   // An answer can come in several parts.
@@ -201,6 +222,14 @@ function textOutsideBubble(message, options) {
     }
   }
   return htmlToMarkdown(copy, options);
+}
+
+/** The last try: any words at all, even inside buttons, except labels and controls. */
+function anyText(message) {
+  const copy = message.cloneNode(true);
+  copy.querySelectorAll(NOT_WORDS_SELECTOR).forEach((element) => element.remove());
+  const text = copy.textContent.replace(/\s+/g, ' ').trim();
+  return FILE_NAME.test(text) ? '' : text;
 }
 
 /** Finds names of files the user attached, looking only outside the typed text. */
@@ -243,7 +272,7 @@ function cleanTitle(title) {
   );
 }
 
-function listWarnings(capture, unreadable) {
+function listWarnings(capture, unreadable, notLoaded) {
   const warnings = [];
   if (!capture.reachedStart) {
     warnings.push(
@@ -258,6 +287,12 @@ function listWarnings(capture, unreadable) {
       unreadable === 1
         ? '1 message could not be read.'
         : `${unreadable} messages could not be read.`,
+    );
+  }
+  if (notLoaded > 0) {
+    const who = notLoaded === 1 ? '1 message has' : `${notLoaded} messages have`;
+    warnings.push(
+      `${who} pictures that did not load. Scroll to it in ChatGPT, wait for them, then try again.`,
     );
   }
   return warnings;

@@ -17,7 +17,10 @@ test('reads the signed-in layout in order, with the right speakers', () => {
 
 test('keeps the line breaks and symbols the user typed', () => {
   const chat = read('chatgpt-paired.html');
-  assert.equal(chat.messages[0].text, 'Explain deadlock from my slides.\nKeep it short.');
+  assert.equal(
+    chat.messages[0].text,
+    'Explain deadlock from my slides.\nKeep it short.\n[Attached: Unit 3 Deadlocks.pptx]',
+  );
   assert.equal(chat.messages[2].text, 'What is <b>starvation</b>?');
 });
 
@@ -182,10 +185,30 @@ test('a message with only pictures says so, even when they have no names', () =>
 
 test('the problem report shows structure but none of the words', () => {
   const secret =
-    '<div data-odd="private1"><button aria-label="My secret 42">Hidden words</button></div>';
+    '<div data-odd="private1"><button aria-label="My secret 42"></button></div>';
   const chat = readBlock(questionBlock(secret));
   assert.deepEqual(chat.warnings, ['1 message could not be read.']);
   assert.match(chat.problemReport, /data-odd/);
   assert.match(chat.problemReport, /<button/);
   assert.doesNotMatch(chat.problemReport, /secret|Hidden|words|private1|42/i);
+});
+
+test('uses words from unusual places before giving up', () => {
+  const inButton = '<button><span>why is it 3 and not 2</span></button>';
+  const chat = readBlock(questionBlock(inButton));
+  assert.equal(chat.messages[0].text, 'why is it 3 and not 2');
+  assert.deepEqual(chat.warnings, []);
+});
+
+test('says when pictures never loaded', () => {
+  const chat = readBlock(
+    questionBlock('<div role="progressbar"></div>').replace(
+      'user-message-1"',
+      'user-message-1" data-still-loading',
+    ),
+  );
+  assert.equal(chat.messages[0].text, '[Pictures or files that did not load]');
+  assert.deepEqual(chat.warnings, [
+    '1 message has pictures that did not load. Scroll to it in ChatGPT, wait for them, then try again.',
+  ]);
 });

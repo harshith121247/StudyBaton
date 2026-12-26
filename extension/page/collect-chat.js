@@ -14,10 +14,13 @@
  *     idAttribute: string,
  *     loadsWhileScrolling: boolean,
  *     questionSelector?: string,
- *     contentSelector?: string
+ *     contentSelector?: string,
+ *     busySelector?: string
  *   }[],
  *   renderWaitMs: number,
  *   drawLimitMs: number,
+ *   settleMs?: number,
+ *   pictureLimitMs?: number,
  *   olderMessagesWaitMs: number,
  *   timeLimitMs: number
  * }} options
@@ -105,11 +108,19 @@ export async function collectChat(options) {
     if (block.textContent.trim() === '') {
       return false;
     }
-    if (!layout.questionSelector) {
-      return true;
-    }
-    return [...block.querySelectorAll(layout.questionSelector)].every((question) =>
-      question.querySelector(layout.contentSelector),
+    return questionsIn(block).every(isLoaded);
+  }
+
+  function questionsIn(block) {
+    return layout.questionSelector
+      ? [...block.querySelectorAll(layout.questionSelector)]
+      : [];
+  }
+
+  function isLoaded(question) {
+    return (
+      question.querySelector(layout.contentSelector) !== null &&
+      question.querySelector(layout.busySelector) === null
     );
   }
 
@@ -126,6 +137,11 @@ export async function collectChat(options) {
 
   function copyBlock(id, block) {
     const clone = block.cloneNode(true);
+    questionsIn(clone).forEach((question) => {
+      if (question.querySelector(layout.busySelector)) {
+        question.setAttribute('data-still-loading', '');
+      }
+    });
     clone.querySelectorAll('svg, script, style').forEach((element) => element.remove());
     const copy = {
       textLength: block.textContent.length,
@@ -135,12 +151,16 @@ export async function collectChat(options) {
     // A block can be half empty at first, so keep the fullest copy we have seen. Pictures
     // add no text, so with equal text the longer HTML wins.
     const previous = copies.get(id);
-    const isFuller =
-      !previous ||
-      copy.textLength > previous.textLength ||
-      (copy.textLength === previous.textLength &&
-        copy.html.length > previous.html.length);
-    if (isFuller) {
+    const isFuller = () => {
+      if (copy.isFinished !== previous.isFinished) {
+        return copy.isFinished;
+      }
+      if (copy.textLength !== previous.textLength) {
+        return copy.textLength > previous.textLength;
+      }
+      return copy.html.length > previous.html.length;
+    };
+    if (!previous || isFuller()) {
       copies.set(id, copy);
     }
   }
@@ -297,7 +317,7 @@ export async function collectChat(options) {
     return (
       inView.length > 0 &&
       topIsFilled &&
-      !inView.some(({ id, block }) => !isFinished(block) && isWorthWaitingFor(id)) &&
+      inView.every(({ block }) => block.textContent.trim() !== '') &&
       !measureSpaces(blocks).some(
         ({ pair, space }) => isTooLarge(space) && isWorthWaitingFor(pair),
       )
@@ -337,6 +357,52 @@ export async function collectChat(options) {
     return finish(true);
   }
 
+  /** Question → when it came into view, and since when it has stayed the same. */
+  let watched = new Map();
+
+  // Questions on screen that are still loading or have only just changed.
+  function pendingQuestions() {
+    const now = performance.now();
+    return visibleBlocks().flatMap(({ id, block }) =>
+      questionsIn(block).filter((question, i) => {
+        if (!isInView(question.getBoundingClientRect())) {
+          return false;
+        }
+        const key = `${id}\n${i}`;
+        const size = question.innerHTML.length;
+        const before = watched.get(key) ?? { since: now, size, sameSince: now };
+        const sameSince = before.size === size ? before.sameSince : now;
+        watched.set(key, { since: before.since, size, sameSince });
+
+        const gaveUp = now - before.since >= (options.pictureLimitMs ?? 1000);
+        const isSettled = now - sameSince >= (options.settleMs ?? 0);
+        return !gaveUp && !(isLoaded(question) && isSettled);
+      }),
+    );
+  }
+
+  // Screenshots start loading only once they are on screen, so show the whole question
+  // and then wait for it.
+  async function waitForQuestions(direction) {
+    const [question] = pendingQuestions();
+    if (!question) {
+      return;
+    }
+    const { viewTop, viewBottom } = viewEdges();
+    const { top, bottom } = question.getBoundingClientRect();
+    if (direction === 'up' && top < viewTop) {
+      scrollTo(scroller.scrollTop - (viewTop - top) - 20);
+    } else if (direction === 'down' && bottom > viewBottom && top > viewTop) {
+      const distance = Math.min(bottom - viewBottom, top - viewTop);
+      scrollTo(scroller.scrollTop + distance);
+    }
+    await wait(options.renderWaitMs);
+    await waitUntil(
+      () => pendingQuestions().length === 0 || mustStop,
+      2 * (options.pictureLimitMs ?? 1000),
+    );
+  }
+
   // The page can grow while it draws, so keep going down until the last message on the
   // page has stayed the same a few times in a row.
   async function goToNewestMessage() {
@@ -358,6 +424,7 @@ export async function collectChat(options) {
   // Slow pictures and messages are usually ready the second time they come into view.
   async function goThroughAgain() {
     let topBefore = null;
+    watched = new Map();
     while (
       !mustStop &&
       scroller.scrollTop !== topBefore &&
@@ -368,6 +435,7 @@ export async function collectChat(options) {
       copyVisibleBlocks();
       scrollTo(topBefore + Math.max(scroller.clientHeight * 0.85, 200));
       await waitUntilDrawn();
+      await waitForQuestions('down');
       copyVisibleBlocks();
     }
   }
@@ -390,6 +458,7 @@ export async function collectChat(options) {
   let blankSteps = 0;
   try {
     await goToNewestMessage();
+    await waitForQuestions('up');
     order = [];
     copyVisibleBlocks();
 
@@ -415,6 +484,7 @@ export async function collectChat(options) {
         scrollTo(scroller.scrollTop + scroller.clientHeight * 0.6);
         await waitUntilDrawn();
       }
+      await waitForQuestions('up');
       copyVisibleBlocks();
 
       if (scroller.scrollTop < topBefore) {

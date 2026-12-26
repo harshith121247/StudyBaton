@@ -2,7 +2,7 @@
 // are hidden: only the page's building blocks remain.
 
 const MAX_EXAMPLES = 6;
-const MAX_LENGTH = 4000;
+const MAX_LENGTH = 2500;
 
 // These say how the page is built and never hold a person's words.
 const SAFE_ATTRIBUTES = ['class', 'role', 'type', 'dir', 'aria-hidden', 'hidden'];
@@ -24,9 +24,8 @@ function describe(element) {
 
 function hideWords(element) {
   for (const { name, value } of [...element.attributes]) {
-    if (!SAFE_ATTRIBUTES.includes(name)) {
-      element.setAttribute(name, mask(value).slice(0, 30));
-    }
+    const shown = SAFE_ATTRIBUTES.includes(name) ? value : mask(value);
+    element.setAttribute(name, shown.slice(0, 40));
   }
   for (const node of element.childNodes) {
     if (node.nodeType === 3) {
