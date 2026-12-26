@@ -9,7 +9,13 @@
  * what appears, and finally puts the page back where it was.
  *
  * @param {{
- *   layouts: { selector: string, idAttribute: string, loadsWhileScrolling: boolean }[],
+ *   layouts: {
+ *     selector: string,
+ *     idAttribute: string,
+ *     loadsWhileScrolling: boolean,
+ *     questionSelector?: string,
+ *     contentSelector?: string
+ *   }[],
  *   renderWaitMs: number,
  *   drawLimitMs: number,
  *   olderMessagesWaitMs: number,
@@ -26,6 +32,7 @@ export async function collectChat(options) {
   const POLL_MS = 50;
   // The live page had at most 186 pixels between messages or around the chat.
   const LARGEST_NORMAL_SPACE = 250;
+  const EXTRA_SPACE = 60;
   const startedAt = performance.now();
 
   /** Block id → its copied HTML. A block is one message, or one question + answer. */
@@ -34,11 +41,8 @@ export async function collectChat(options) {
   let order = [];
   let hasGap = false;
   let mustStop = false;
-
-  const layout = options.layouts.find(({ selector }) => document.querySelector(selector));
-  if (!layout) {
-    return { title: document.title, blocks: [], reachedStart: true, hasGap };
-  }
+  /** Two neighbouring block ids → the smallest empty space seen between them. */
+  const spaces = new Map();
 
   // Opening the popup again starts this function again. Stop the earlier run first, or
   // the two would fight over the scroll position.
@@ -68,6 +72,15 @@ export async function collectChat(options) {
     return isReady();
   }
 
+  const findLayout = () =>
+    options.layouts.find(({ selector }) => document.querySelector(selector));
+  await waitUntil(findLayout, options.drawLimitMs);
+  const layout = findLayout();
+  if (!layout) {
+    markFinished();
+    return { title: document.title, blocks: [], reachedStart: true, hasGap };
+  }
+
   // The blocks on the page right now, from top to bottom as you see them.
   function visibleBlocks() {
     const blocks = [...document.querySelectorAll(layout.selector)]
@@ -86,22 +99,86 @@ export async function collectChat(options) {
     return usable.sort((a, b) => a.top - b.top);
   }
 
-  function copyBlock(id, block) {
-    const textLength = block.textContent.length;
-    const previous = copies.get(id);
-    // A block can be half empty at first, so keep the fullest copy we have seen.
-    if (previous && previous.textLength >= textLength) {
-      return;
+  // False while a question is still an empty box, for example because its pictures are
+  // loading. Pictures arrive later than text.
+  function isFinished(block) {
+    if (block.textContent.trim() === '') {
+      return false;
     }
+    if (!layout.questionSelector) {
+      return true;
+    }
+    return [...block.querySelectorAll(layout.questionSelector)].every((question) =>
+      question.querySelector(layout.contentSelector),
+    );
+  }
+
+  /** A block id, or a pair of them → when we first had to wait for it. */
+  const firstSeen = new Map();
+
+  // Some things never look finished, so do not wait for the same one forever.
+  function isWorthWaitingFor(key) {
+    if (!firstSeen.has(key)) {
+      firstSeen.set(key, performance.now());
+    }
+    return performance.now() - firstSeen.get(key) < 3 * options.drawLimitMs;
+  }
+
+  function copyBlock(id, block) {
     const clone = block.cloneNode(true);
     clone.querySelectorAll('svg, script, style').forEach((element) => element.remove());
-    copies.set(id, { textLength, html: clone.outerHTML });
+    const copy = {
+      textLength: block.textContent.length,
+      html: clone.outerHTML,
+      isFinished: isFinished(block),
+    };
+    // A block can be half empty at first, so keep the fullest copy we have seen. Pictures
+    // add no text, so with equal text the longer HTML wins.
+    const previous = copies.get(id);
+    const isFuller =
+      !previous ||
+      copy.textLength > previous.textLength ||
+      (copy.textLength === previous.textLength &&
+        copy.html.length > previous.html.length);
+    if (isFuller) {
+      copies.set(id, copy);
+    }
+  }
+
+  // The empty space between each message on the page and the one below it.
+  function measureSpaces(blocks) {
+    return blocks.slice(1).map((block, i) => {
+      const above = blocks[i];
+      const space = block.top - above.bottom;
+      const isNormal = space <= EXTRA_SPACE || belongsTo(above, block);
+      return { pair: `${above.id}\n${block.id}`, space: isNormal ? 0 : space };
+    });
+  }
+
+  // Chats have the same space between most messages. Clearly more than that means another
+  // message probably belongs there.
+  function isTooLarge(space) {
+    const sorted = [...spaces.values()].sort((a, b) => a - b);
+    const usual = sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
+    return space > usual + EXTRA_SPACE;
+  }
+
+  // The box around a message can be taller than the message itself. That space is normal.
+  function belongsTo(above, below) {
+    const x = above.block.getBoundingClientRect().left + 20;
+    const y = (above.bottom + below.top) / 2;
+    const box = above.block.parentElement;
+    const element = document.elementFromPoint?.(x, y);
+    return Boolean(element && box.contains(element) && !box.contains(below.block));
   }
 
   function copyVisibleBlocks() {
     const visible = visibleBlocks();
     const ids = visible.map(({ id }) => id);
     visible.forEach(({ id, block }) => copyBlock(id, block));
+    measureSpaces(visible).forEach(({ pair, space }) => {
+      spaces.set(pair, Math.min(space, spaces.get(pair) ?? Infinity));
+    });
 
     const known = new Set(order);
     if (ids.length === 0 || ids.every((id) => known.has(id))) {
@@ -139,11 +216,16 @@ export async function collectChat(options) {
     return page?.scrollHeight > page?.clientHeight + 1 ? page : null;
   }
 
+  // A space matters only while the two messages around it are still neighbours.
+  const hasOpenSpace = () =>
+    order.slice(1).some((id, i) => isTooLarge(spaces.get(`${order[i]}\n${id}`) ?? 0));
+  const hasUnfinished = () => order.some((id) => !copies.get(id).isFinished);
+
   const finish = (reachedStart) => ({
     title: document.title,
     blocks: order.map((id) => copies.get(id).html),
     reachedStart,
-    hasGap,
+    hasGap: hasGap || hasOpenSpace(),
   });
 
   copyVisibleBlocks();
@@ -215,7 +297,10 @@ export async function collectChat(options) {
     return (
       inView.length > 0 &&
       topIsFilled &&
-      inView.every(({ block }) => block.textContent.trim() !== '')
+      !inView.some(({ id, block }) => !isFinished(block) && isWorthWaitingFor(id)) &&
+      !measureSpaces(blocks).some(
+        ({ pair, space }) => isTooLarge(space) && isWorthWaitingFor(pair),
+      )
     );
   }
 
@@ -238,7 +323,7 @@ export async function collectChat(options) {
     );
     return (
       largestSpace < LARGEST_NORMAL_SPACE &&
-      blocks.every(({ block }) => block.textContent.trim() !== '')
+      blocks.every(({ block }) => isFinished(block))
     );
   }
 
@@ -255,6 +340,8 @@ export async function collectChat(options) {
   // The page can grow while it draws, so keep going down until the last message on the
   // page has stayed the same a few times in a row.
   async function goToNewestMessage() {
+    scrollTo(scroller.scrollHeight);
+    await wait(options.renderWaitMs * 5);
     let lastId = null;
     let timesTheSame = 0;
     for (let tries = 0; tries < 20 && timesTheSame < 3 && !mustStop; tries += 1) {
@@ -265,6 +352,23 @@ export async function collectChat(options) {
       const isSame = id === lastId && scroller.scrollHeight === heightBefore;
       timesTheSame = isSame ? timesTheSame + 1 : 0;
       lastId = id;
+    }
+  }
+
+  // Slow pictures and messages are usually ready the second time they come into view.
+  async function goThroughAgain() {
+    let topBefore = null;
+    while (
+      !mustStop &&
+      scroller.scrollTop !== topBefore &&
+      (hasUnfinished() || hasOpenSpace()) &&
+      performance.now() - startedAt < options.timeLimitMs
+    ) {
+      topBefore = scroller.scrollTop;
+      copyVisibleBlocks();
+      scrollTo(topBefore + Math.max(scroller.clientHeight * 0.85, 200));
+      await waitUntilDrawn();
+      copyVisibleBlocks();
     }
   }
 
@@ -337,6 +441,9 @@ export async function collectChat(options) {
         reachedStart = blankSteps === 0;
         break;
       }
+    }
+    if (reachedStart) {
+      await goThroughAgain();
     }
   } finally {
     userEvents.forEach((name) => window.removeEventListener(name, letUserTakeOver));

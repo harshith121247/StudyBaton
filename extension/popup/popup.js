@@ -7,7 +7,7 @@ const PREVIEW_LENGTH = 140;
 const READ_OPTIONS = {
   layouts: LAYOUTS,
   renderWaitMs: 50,
-  drawLimitMs: 1000,
+  drawLimitMs: 1500,
   olderMessagesWaitMs: 5000,
   timeLimitMs: 180000,
 };
@@ -15,7 +15,7 @@ const READ_OPTIONS = {
 const STATUS = {
   reading: {
     title: 'Reading your chat…',
-    help: 'The page may scroll by itself. Keep this window open.',
+    help: 'The page will scroll by itself. Long chats can take a minute or two. Keep this window open.',
   },
   chatgpt: {
     title: 'No chat open yet',

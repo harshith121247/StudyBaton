@@ -138,8 +138,8 @@ test('stops when the user takes over, and reports that it is incomplete', async 
 
 test('returns no blocks on a page without messages', async () => {
   const { window } = new JSDOM('<title>Empty</title>');
-  globalThis.document = window.document;
-  const capture = await collectChat(OPTIONS);
+  Object.assign(globalThis, { document: window.document, window });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
   assert.deepEqual(capture.blocks, []);
 });
 
@@ -207,4 +207,70 @@ test('still scrolls when part of such a page is missing', async () => {
   const capture = await collectChat({ ...OPTIONS, layouts });
   assert.deepEqual(idsOf(capture), allTurns(30));
   assert.equal(capture.reachedStart, true);
+});
+
+const PICTURE_LAYOUT = {
+  ...OPTIONS.layouts[0],
+  questionSelector: '[data-question]',
+  contentSelector: 'img',
+};
+
+/** Turns whose picture appears some time after the turn itself. */
+function latePictures(delayMs) {
+  const loaded = new Set();
+  return (block, turn) => {
+    const question = globalThis.document.createElement('div');
+    question.setAttribute('data-question', '');
+    block.append(question);
+    const show = () => {
+      loaded.add(turn);
+      question.innerHTML = '<img alt="slide.png">';
+    };
+    if (loaded.has(turn)) {
+      show();
+    } else {
+      setTimeout(show, delayMs);
+    }
+  };
+}
+
+test('waits for pictures that load later than the text', async () => {
+  openLongChat({ turns: 12, change: latePictures(30) });
+  const capture = await collectChat({ ...OPTIONS, layouts: [PICTURE_LAYOUT] });
+  assert.deepEqual(idsOf(capture), allTurns(12));
+  assert.equal(capture.blocks.filter((html) => html.includes('<img')).length, 12);
+});
+
+test('goes back for pictures that were too slow the first time', async () => {
+  openLongChat({ turns: 12, change: latePictures(60) });
+  const capture = await collectChat({
+    ...OPTIONS,
+    layouts: [PICTURE_LAYOUT],
+    drawLimitMs: 20,
+  });
+  assert.equal(capture.blocks.filter((html) => html.includes('<img')).length, 12);
+});
+
+/** Leaves out one turn, as when the page has not drawn it yet. */
+function hideTurn(hidden, isHidden) {
+  return (block, turn) => {
+    if (turn === hidden && isHidden()) {
+      queueMicrotask(() => block.remove());
+    }
+  };
+}
+
+test('goes back for a message that was missing between two others', async () => {
+  let timesDrawn = 0;
+  const change = hideTurn(5, () => (timesDrawn += 1) <= 6);
+  openLongChat({ turns: 12, nearby: 600, change });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
+  assert.deepEqual(idsOf(capture), allTurns(12));
+  assert.equal(capture.hasGap, false);
+});
+
+test('warns when a message between two others never appears', async () => {
+  openLongChat({ turns: 12, nearby: 600, change: hideTurn(5, () => true) });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
+  assert.equal(capture.hasGap, true);
 });

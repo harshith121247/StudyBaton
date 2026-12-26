@@ -13,7 +13,8 @@ const CHAT_PATHS = ['c', 'uc'];
 /**
  * ChatGPT has several page layouts at the moment, and different people get different
  * ones. For each: how to find one block of the chat, what identifies that block, and
- * whether older messages are only fetched once you scroll up to them.
+ * whether older messages are only fetched once you scroll up to them. Where questions can
+ * hold pictures, also how to tell that a question has finished loading.
  */
 export const LAYOUTS = [
   // Signed in, since autumn 2026: one block holds a question and its answer.
@@ -21,6 +22,8 @@ export const LAYOUTS = [
     selector: '[data-turn-key]',
     idAttribute: 'data-turn-key',
     loadsWhileScrolling: true,
+    questionSelector: '[data-transcript-key^="user-message-"]',
+    contentSelector: 'img, canvas, video, [data-user-message-bubble]',
   },
   // Signed out, since autumn 2026: one block per message, all on the page at once.
   {

@@ -1,6 +1,6 @@
 {
   "name": "studybaton",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Continue a ChatGPT study chat in Claude.",
   "type": "module",
