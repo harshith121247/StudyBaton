@@ -1,11 +1,16 @@
 {
   "manifest_version": 3,
   "name": "StudyBaton",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Continue a ChatGPT study chat in Claude.",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "storage"],
   "action": {
     "default_title": "StudyBaton",
     "default_popup": "popup/popup.html"
+  },
+  "host_permissions": ["https://claude.ai/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
   }
 }

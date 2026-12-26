@@ -126,15 +126,14 @@ function showHandoff(conversation) {
   find('files').textContent = describeFiles(conversation);
   find('files').hidden = conversation.attachments.length === 0;
 
-  form.onsubmit = async (event) => {
+  form.onsubmit = (event) => {
     event.preventDefault();
-    try {
-      await navigator.clipboard.writeText(buildChosen());
-      find('next-step').textContent =
-        'Copied. Open a new chat in Claude, paste it and send.';
-    } catch {
-      find('next-step').textContent = "Couldn't copy. Use Download instead.";
-    }
+    continueInClaude(buildChosen(), recentFiles(conversation));
+  };
+  find('copy').onclick = async () => {
+    find('next-step').textContent = (await copyText(buildChosen()))
+      ? 'Copied. Open a new chat in Claude, paste it and send.'
+      : "Couldn't copy. Use Download instead.";
   };
   find('download').onclick = () => {
     downloadText(buildChosen(), `StudyBaton ${conversation.title}`);
@@ -142,6 +141,34 @@ function showHandoff(conversation) {
       'Downloaded. Attach the file to a new chat in Claude.';
   };
   form.hidden = false;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Hands over to background.js, because this popup closes when the Claude tab opens. */
+async function continueInClaude(text, files) {
+  find('continue').disabled = true;
+  find('next-step').textContent = 'Opening Claude…';
+  // Copy as well, so you can still paste if the message box cannot be filled in.
+  const isCopied = await copyText(text);
+  const message = { type: 'continue-in-claude', text, files, isCopied };
+  const answer = await chrome.runtime.sendMessage(message).catch(() => null);
+
+  find('continue').disabled = false;
+  if (answer?.isOpened) {
+    find('next-step').textContent = 'Claude is open in a new tab.';
+  } else {
+    find('next-step').textContent = isCopied
+      ? "Couldn't open Claude. The text is copied, so open a new chat there and paste it."
+      : "Couldn't open Claude. Use Download instead.";
+  }
 }
 
 function describeSize(words) {

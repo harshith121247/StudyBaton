@@ -95,6 +95,8 @@ extension/
   background.js          Service worker: opens Claude and fills in the handoff
   page/
     collect-chat.js      Runs inside the ChatGPT page: scrolls and copies the messages
+    fill-claude.js       Runs inside the Claude page: pastes the handoff, never sends
+    show-notice.js       Runs inside the Claude page: a small message in the corner
   sites/
     chatgpt.js           ChatGPT selectors + HTML → Conversation
     html-to-markdown.js  Web page HTML → readable text, shared by all sites
@@ -106,6 +108,7 @@ extension/
     clean.js             Removes leftovers and normalises text
     compact.js           Trims a chat to a size budget
     handoff.js           Conversation → final handoff text
+    pending.js           A handoff waiting for Claude, and the words of the notice
 tests/                   Mirrors extension/
 fixtures/                Made-up or anonymised chat pages (HTML)
 docs/adr/                Decision records
@@ -297,3 +300,15 @@ Add a short entry here at the end of every phase.
 - **Reopening is instant:** the result stays in the ChatGPT tab until you refresh or close it.
 - **Not yet:** you still paste it into Claude yourself, and pictures are not included, only
   their names. Opening Claude with one click is Phase 3.
+
+### Phase 3: Continue in Claude
+
+- **What was done:** we connected the two sites. One button now carries your chat to Claude.
+- **What it can do now:** click **Continue in Claude**, and a new Claude tab opens with your
+  chat already in the message box. You check it and press Send.
+- **How it works:** the popup closes when a new tab opens, so it hands the note to a helper in
+  the background, like giving a parcel to a courier. The courier waits until Claude's message
+  box is ready and pastes the note in. If you are signed out, it waits until you sign in.
+- **If it goes wrong:** the note is also copied, and a small message tells you to paste it.
+- **Safety:** it never presses Send. The waiting note is deleted after use or after 15 minutes.
+- **Not yet:** pictures still have to be attached by hand.

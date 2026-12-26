@@ -2,7 +2,7 @@
 
 You are studying with ChatGPT, the free limit runs out, and Claude knows nothing about your chat. StudyBaton is a Chrome extension that reads the chat you have open so you can carry on in Claude.
 
-**Status:** in development. It turns a ChatGPT chat into text you can paste into Claude. Opening Claude for you comes next. The full plan is in [ROADMAP.md](ROADMAP.md).
+**Status:** in development. It reads a ChatGPT chat, opens Claude and fills in the message box for you. Next comes testing in real study sessions. The full plan is in [ROADMAP.md](ROADMAP.md).
 
 ## What works now
 
@@ -13,11 +13,12 @@ You are studying with ChatGPT, the free limit runs out, and Claude knows nothing
 
 - Writes a handoff for Claude: what you are finishing, the old chat, and what to do first
 - Compact size shortens older answers but keeps all your questions and the latest messages
-- Copy it, or download it as a file
+- Opens a new Claude chat with the text filled in. You check it and press Send
+- Copy and Download, in case you prefer to do it yourself
 
 ## Privacy
 
-Your chat stays in your browser. There is no server, account or tracking. StudyBaton reads a page only when you click its icon.
+There is no server, account or tracking. StudyBaton reads ChatGPT only when you click its icon. The chat goes nowhere except the Claude tab you ask for, and nothing is sent until you press Send.
 
 ## Try it
 
@@ -26,7 +27,7 @@ Your chat stays in your browser. There is no server, account or tracking. StudyB
 3. Click **Load unpacked** and choose the `extension` folder.
 4. Open a ChatGPT chat, then click **StudyBaton** under the puzzle icon.
 5. Leave the page alone while it reads. Long chats can take a few minutes.
-6. Click **Copy for Claude**, then paste it into a new Claude chat. Attach any slides you still need.
+6. Click **Continue in Claude**. When the message box is filled in, attach any slides you still need and press Send.
 
 After changing the code, press the reload icon on the extension's card and refresh the ChatGPT tab.
 
