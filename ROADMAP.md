@@ -10,7 +10,7 @@ see. Do not start a phase without approval (see CLAUDE.md §2).
 | 0   | Setup & hello extension       | Manifest, popup, loading an extension          | v1        | ✅     |
 | 1   | Read the ChatGPT chat         | DOM, selectors, script injection, async/await  | v1        | ✅     |
 | 2   | Build the study handoff       | Arrays, pure functions, testing, context size  | v1        | ✅     |
-| 3   | Continue in Claude            | Service workers, message passing, storage      | v1        | 🟨     |
+| 3   | Continue in Claude            | Service workers, message passing, storage      | v1        | ✅     |
 | 4   | Real study use & polish       | Debugging, error handling, accessibility       | v1        | ⬜     |
 | 5   | AI study summary (optional)   | LLM APIs, prompting, tokens, structured output | v1.x      | ⬜     |
 | 6   | More directions: Gemini, back | Designing code that extends cleanly            | later     | ⬜     |

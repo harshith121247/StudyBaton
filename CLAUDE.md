@@ -311,4 +311,6 @@ Add a short entry here at the end of every phase.
   box is ready and pastes the note in. If you are signed out, it waits until you sign in.
 - **If it goes wrong:** the note is also copied, and a small message tells you to paste it.
 - **Safety:** it never presses Send. The waiting note is deleted after use or after 15 minutes.
+- **Tested:** the owner used it on a real chat with the real Claude site, and it worked
+  (27 December 2026).
 - **Not yet:** pictures still have to be attached by hand.
