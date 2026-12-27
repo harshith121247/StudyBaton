@@ -24,6 +24,7 @@ export const LAYOUTS = [
     messagesPerBlock: 2,
     loadsWhileScrolling: true,
     questionSelector: '[data-transcript-key^="user-message-"]',
+    answerSelector: '[data-turn-response="answer"]',
     contentSelector: 'img, canvas, video, [data-user-message-bubble]',
     busySelector: [
       '[role="progressbar"], [aria-busy="true"]',
@@ -123,11 +124,28 @@ export function parseChat(capture, parseHtml) {
   const attachments = new Set();
   let readable = 0;
   let notLoaded = 0;
+  let unanswered = 0;
+  let blockBefore = null;
   const unreadable = [];
+  /** Parts of the page that go into the problem report. */
+  const problems = [];
 
-  for (const block of capture.blocks) {
+  for (const [index, block] of capture.blocks.entries()) {
     const page = parseHtml(block);
     const found = findMessages(page);
+
+    // Two questions in a row, from different blocks, mean that an answer is missing.
+    if (
+      messages.at(-1)?.role === 'user' &&
+      found[0] &&
+      messageRole(found[0]) === 'user'
+    ) {
+      messages.push({ role: 'assistant', text: '[No answer was found here]' });
+      unanswered += 1;
+      problems.push(blockBefore);
+    }
+    blockBefore = page.body;
+
     if (found.length === 0) {
       unreadable.push(page.body);
     }
@@ -165,6 +183,16 @@ export function parseChat(capture, parseHtml) {
         messages.push({ role, text: '[This message could not be read]' });
       }
     }
+
+    // The answer may be there without the marks we know. After the last question there can
+    // also be a notice, for example about the limit, and that is not an answer.
+    const isLast = index === capture.blocks.length - 1;
+    if (!isLast && found.length > 0 && messages.at(-1).role === 'user') {
+      const text = textOutsideMessages(page);
+      if (text !== '') {
+        messages.push({ role: 'assistant', text });
+      }
+    }
   }
 
   if (readable === 0) {
@@ -174,10 +202,14 @@ export function parseChat(capture, parseHtml) {
   return {
     source: 'chatgpt',
     title: cleanTitle(capture.title),
-    messages,
+    messages: messages.map((message) =>
+      message.role === 'assistant'
+        ? { ...message, text: removeSourceLabels(message.text, attachments) }
+        : message,
+    ),
     attachments: [...attachments],
-    warnings: listWarnings(capture, unreadable.length, notLoaded),
-    problemReport: describeProblems(unreadable),
+    warnings: listWarnings(capture, unreadable.length, notLoaded, unanswered),
+    problemReport: describeProblems([...unreadable, ...problems]),
   };
 }
 
@@ -185,6 +217,30 @@ function findMessages(document) {
   return [...document.querySelectorAll(MESSAGE_SELECTOR)].filter(
     (element) => !element.parentElement?.closest(MESSAGE_SELECTOR),
   );
+}
+
+/** Reads whatever is in a block besides the messages we recognise. */
+function textOutsideMessages(page) {
+  const copy = page.body.cloneNode(true);
+  copy
+    .querySelectorAll(`${MESSAGE_SELECTOR}, ${THINKING_SELECTOR}`)
+    .forEach((element) => element.remove());
+  return htmlToMarkdown(copy);
+}
+
+/**
+ * ChatGPT puts the name of a file below the parts it took from that file, such as
+ * 'paper.pdf' or 'paper.pdf+2', and sometimes leaves a mark of its own in the text.
+ */
+function removeSourceLabels(text, fileNames) {
+  const cleaned = text
+    .split('\n')
+    .filter((line) => !fileNames.has(line.trim().replace(/\s*\+\d+$/, '')))
+    .join('\n')
+    .replace(/[ \t]*:codex-annotation\b/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return cleaned || text;
 }
 
 function messageRole(element) {
@@ -309,7 +365,7 @@ function cleanTitle(title) {
   );
 }
 
-function listWarnings(capture, unreadable, notLoaded) {
+function listWarnings(capture, unreadable, notLoaded, unanswered) {
   const warnings = [];
   if (!capture.reachedStart) {
     warnings.push(
@@ -324,6 +380,11 @@ function listWarnings(capture, unreadable, notLoaded) {
       unreadable === 1
         ? '1 message could not be read.'
         : `${unreadable} messages could not be read.`,
+    );
+  }
+  if (unanswered > 0) {
+    warnings.push(
+      `${unanswered === 1 ? '1 question has' : `${unanswered} questions have`} no answer. If you see one in ChatGPT, press Read the chat again.`,
     );
   }
   if (notLoaded > 0) {

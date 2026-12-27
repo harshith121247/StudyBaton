@@ -238,3 +238,78 @@ test('reads file names that are cut in pieces or shown without an ending', () =>
     'notes.pdf',
   ]);
 });
+
+const turn = (number, question, answer = '') => `
+  <div data-turn-key="turn-${number}">
+    <div data-transcript-key="user-message-${number}">
+      <h4 data-conversation-role="user">You said:</h4>${question}
+    </div>${answer}
+  </div>`;
+const bubble = (text) => `<div data-user-message-bubble="true">${text}</div>`;
+const answered = (text) => `
+  <div data-turn-response="answer">
+    <div data-markdown-text-style="assistant-message">${text}</div>
+  </div>`;
+const readTurns = (...blocks) =>
+  parseChat({ title: 'Test', blocks, reachedStart: true, hasGap: false }, parseHtml);
+
+test('marks and warns about a missing answer in the middle of a chat', () => {
+  const chat = readTurns(
+    turn(1, `<span>paper.pdf</span>${bubble('Explain the paper')}`),
+    turn(2, bubble('Too much'), answered('<p>Okay.</p>')),
+    turn(3, bubble('Go on')),
+  );
+  assert.deepEqual(
+    chat.messages.map(({ role, text }) => `${role}: ${text}`),
+    [
+      'user: Explain the paper\n[Attached: paper.pdf]',
+      'assistant: [No answer was found here]',
+      'user: Too much',
+      'assistant: Okay.',
+      'user: Go on',
+    ],
+  );
+  assert.equal(chat.warnings.length, 1);
+  assert.match(chat.warnings[0], /^1 question has no answer/);
+  assert.match(chat.problemReport, /data-turn-key/);
+  assert.doesNotMatch(chat.problemReport, /Explain/);
+});
+
+test('reads an answer that is not marked in a way we know', () => {
+  const chat = readTurns(
+    turn(
+      1,
+      bubble('Explain'),
+      '<section><h2>Part one</h2><p>It is a dataset.</p></section>',
+    ),
+    turn(2, bubble('Thanks'), answered('<p>Sure.</p>')),
+  );
+  assert.equal(chat.messages[1].role, 'assistant');
+  assert.equal(chat.messages[1].text, '## Part one\n\nIt is a dataset.');
+  assert.deepEqual(chat.warnings, []);
+});
+
+test('does not take a notice after the last question for an answer', () => {
+  const chat = readTurns(
+    turn(1, bubble('Explain'), '<p>You have reached your limit.</p>'),
+  );
+  assert.deepEqual(
+    chat.messages.map(({ role }) => role),
+    ['user'],
+  );
+});
+
+test('leaves out source labels and stray marks, but keeps real file names', () => {
+  const chat = readTurns(
+    turn(
+      1,
+      `<span>paper.pdf</span>${bubble('Explain')}`,
+      answered(`<p>It is a dataset. :codex-annotation</p><div>paper.pdf</div>
+        <div>paper.pdf+2</div><p>Open paper.pdf first.</p><p>other.pdf</p>`),
+    ),
+  );
+  assert.equal(
+    chat.messages[1].text,
+    'It is a dataset.\n\nOpen paper.pdf first.\n\nother.pdf',
+  );
+});

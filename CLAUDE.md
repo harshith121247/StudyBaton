@@ -326,4 +326,5 @@ Add a short entry here at the end of every phase.
 - **What it can do now:** it reads most chats about 40% faster and shows how many messages it has read so far.
 - **How it works:** before, it paused at every question in case a picture was still loading. Now it walks quickly, like someone flipping through a notebook. If it notices that a picture turned up after it moved on, it goes back and reads slowly.
 - **Also done:** a 47-second demo video, and the manual checklist on test pages. The checklist found that a long file name could be cut to its last few letters. That is fixed.
-- **Not yet:** four more real study sessions, including a chat with a PPT or PDF. They are recorded in `docs/study-log.md`. After that comes version 1.0.
+- **A real PDF chat found a bug:** ChatGPT's first answer was missing and nothing said so. StudyBaton now waits for answers, goes back for them, and warns you if one is not there.
+- **Not yet:** four more real study sessions, including the PDF chat again. They are recorded in `docs/study-log.md`. After that comes version 1.0.

@@ -18,14 +18,14 @@ Do this on real chats before merging a phase. After any code change, press the r
 
 "Test page" means the real extension in Chrome, on pages built like ChatGPT and Claude. It cannot prove that the real sites behave the same, so version 1.0 also needs the real-site column.
 
-| Check                                | Test page, 0.5.1 | Real sites                |
-| ------------------------------------ | ---------------- | ------------------------- |
-| Short chat                           | Pass             | Not yet                   |
-| Long chat                            | Pass             | Pass, 68 messages, 0.4    |
-| Code, table and maths                | Pass             | Not yet                   |
-| PPT and PDF names                    | Pass             | Not yet                   |
-| Continue in Claude, signed in        | Pass             | Pass, 0.4                 |
-| Continue in Claude, signed out       | Pass             | Not yet                   |
-| Claude names the topic and next step | Cannot be tested | Pass, 0.2, pasted by hand |
-| Close the popup and open it again    | Pass             | Not yet                   |
-| ChatGPT home page and another site   | Pass             | Not yet                   |
+| Check                                | Test page, 0.5.2 | Real sites                        |
+| ------------------------------------ | ---------------- | --------------------------------- |
+| Short chat                           | Pass             | Not yet                           |
+| Long chat                            | Pass             | Pass, 68 messages, 0.4            |
+| Code, table and maths                | Pass             | Not yet                           |
+| PPT and PDF names                    | Pass             | PDF name: pass, 0.5. PPT: not yet |
+| Continue in Claude, signed in        | Pass             | Pass, 0.4                         |
+| Continue in Claude, signed out       | Pass             | Not yet                           |
+| Claude names the topic and next step | Cannot be tested | Pass, 0.2, pasted by hand         |
+| Close the popup and open it again    | Pass             | Not yet                           |
+| ChatGPT home page and another site   | Pass             | Not yet                           |

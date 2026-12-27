@@ -14,6 +14,7 @@
  *     idAttribute: string,
  *     loadsWhileScrolling: boolean,
  *     questionSelector?: string,
+ *     answerSelector?: string,
  *     contentSelector?: string,
  *     busySelector?: string,
  *     messagesPerBlock?: number
@@ -137,6 +138,11 @@ export async function collectChat(options) {
     return questionsIn(block).every(isLoaded);
   }
 
+  // One block holds a question and its answer. The answer can be drawn later.
+  function hasAnswer(block) {
+    return !layout.answerSelector || block.querySelector(layout.answerSelector) !== null;
+  }
+
   function questionsIn(block) {
     return layout.questionSelector
       ? [...block.querySelectorAll(layout.questionSelector)]
@@ -173,6 +179,7 @@ export async function collectChat(options) {
       textLength: block.textContent.length,
       html: clone.outerHTML,
       isFinished: isFinished(block),
+      hasAnswer: hasAnswer(block),
       questionLength: questionsIn(clone).reduce(
         (total, question) => total + question.innerHTML.length,
         0,
@@ -273,6 +280,10 @@ export async function collectChat(options) {
   const hasOpenSpace = () =>
     order.slice(1).some((id, i) => isTooLarge(spaces.get(`${order[i]}\n${id}`) ?? 0));
   const hasUnfinished = () => order.some((id) => !copies.get(id).isFinished);
+  // The newest question may have no answer, because the limit was reached.
+  const hasMissingAnswer = () =>
+    order.slice(0, -1).some((id) => !copies.get(id).hasAnswer);
+  const isIncomplete = () => hasUnfinished() || hasMissingAnswer() || hasOpenSpace();
 
   // Tells the popup how far we are. Nobody may be listening, and that is fine.
   function reportProgress() {
@@ -358,6 +369,11 @@ export async function collectChat(options) {
       inView.length > 0 &&
       topIsFilled &&
       inView.every(({ block }) => block.textContent.trim() !== '') &&
+      !blocks
+        .slice(0, -1)
+        .some(
+          ({ id, block }) => !hasAnswer(block) && isWorthWaitingFor(`answer of ${id}`),
+        ) &&
       !measureSpaces(blocks).some(
         ({ pair, space }) => isTooLarge(space) && isWorthWaitingFor(pair),
       )
@@ -470,7 +486,7 @@ export async function collectChat(options) {
     while (
       !mustStop &&
       scroller.scrollTop !== topBefore &&
-      (hasUnfinished() || hasOpenSpace()) &&
+      isIncomplete() &&
       performance.now() - startedAt < options.timeLimitMs
     ) {
       topBefore = scroller.scrollTop;
@@ -573,7 +589,7 @@ export async function collectChat(options) {
       await goToNewestMessage();
       await waitForQuestions('up');
       copyVisibleBlocks();
-      if (order.at(-1) !== newestBefore || hasUnfinished() || hasOpenSpace()) {
+      if (order.at(-1) !== newestBefore || isIncomplete()) {
         scrollTo(-scroller.scrollHeight);
         await waitUntilDrawn();
         await goThroughAgain();

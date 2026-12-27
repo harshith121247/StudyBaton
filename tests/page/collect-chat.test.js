@@ -417,3 +417,32 @@ test('reports progress while reading', async () => {
     [...counts].sort((a, b) => a - b),
   );
 });
+
+const ANSWER_LAYOUT = { ...OPTIONS.layouts[0], answerSelector: '[data-answer]' };
+
+test('goes back for an answer that was drawn after its question', async () => {
+  const seen = new Map();
+  const change = (block, turn) => {
+    const visits = seen.get(turn) ?? 0;
+    seen.set(turn, visits + 1);
+    if (turn !== 1 || visits > 4) {
+      block.insertAdjacentHTML('beforeend', '<p data-answer>the answer</p>');
+    }
+  };
+  openLongChat({ turns: 10, change });
+  const capture = await collectChat({ ...OPTIONS, layouts: [ANSWER_LAYOUT] });
+  assert.deepEqual(idsOf(capture), allTurns(10));
+  assert.equal(capture.blocks.filter((html) => html.includes('data-answer')).length, 10);
+});
+
+test('finishes when a question never gets an answer', async () => {
+  const change = (block, turn) => {
+    if (turn !== 4 && turn !== 9) {
+      block.insertAdjacentHTML('beforeend', '<p data-answer>the answer</p>');
+    }
+  };
+  openLongChat({ turns: 10, change });
+  const capture = await collectChat({ ...OPTIONS, layouts: [ANSWER_LAYOUT] });
+  assert.deepEqual(idsOf(capture), allTurns(10));
+  assert.equal(capture.reachedStart, true);
+});
