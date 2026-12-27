@@ -21,6 +21,7 @@ export const LAYOUTS = [
   {
     selector: '[data-turn-key]',
     idAttribute: 'data-turn-key',
+    messagesPerBlock: 2,
     loadsWhileScrolling: true,
     questionSelector: '[data-transcript-key^="user-message-"]',
     contentSelector: 'img, canvas, video, [data-user-message-bubble]',

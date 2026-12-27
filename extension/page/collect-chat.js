@@ -15,11 +15,13 @@
  *     loadsWhileScrolling: boolean,
  *     questionSelector?: string,
  *     contentSelector?: string,
- *     busySelector?: string
+ *     busySelector?: string,
+ *     messagesPerBlock?: number
  *   }[],
  *   renderWaitMs: number,
  *   drawLimitMs: number,
  *   settleMs?: number,
+ *   carefulSettleMs?: number,
  *   pictureLimitMs?: number,
  *   olderMessagesWaitMs: number,
  *   timeLimitMs: number,
@@ -33,7 +35,7 @@
  * }>}
  */
 export async function collectChat(options) {
-  const POLL_MS = 50;
+  const POLL_MS = 25;
   // The live page had at most 186 pixels between messages or around the chat.
   const LARGEST_NORMAL_SPACE = 250;
   const EXTRA_SPACE = 60;
@@ -45,6 +47,8 @@ export async function collectChat(options) {
   let order = [];
   let hasGap = false;
   let mustStop = false;
+  /** Turns true once a picture appears after we thought its question was complete. */
+  let hasLatePictures = false;
   /** Two neighbouring block ids → the smallest empty space seen between them. */
   const spaces = new Map();
 
@@ -169,10 +173,17 @@ export async function collectChat(options) {
       textLength: block.textContent.length,
       html: clone.outerHTML,
       isFinished: isFinished(block),
+      questionLength: questionsIn(clone).reduce(
+        (total, question) => total + question.innerHTML.length,
+        0,
+      ),
     };
     // A block can be half empty at first, so keep the fullest copy we have seen. Pictures
     // add no text, so with equal text the longer HTML wins.
     const previous = copies.get(id);
+    if (previous?.isFinished && copy.questionLength > previous.questionLength) {
+      hasLatePictures = true;
+    }
     const isFuller = () => {
       if (copy.isFinished !== previous.isFinished) {
         return copy.isFinished;
@@ -262,6 +273,14 @@ export async function collectChat(options) {
   const hasOpenSpace = () =>
     order.slice(1).some((id, i) => isTooLarge(spaces.get(`${order[i]}\n${id}`) ?? 0));
   const hasUnfinished = () => order.some((id) => !copies.get(id).isFinished);
+
+  // Tells the popup how far we are. Nobody may be listening, and that is fine.
+  function reportProgress() {
+    const count = order.length * (layout.messagesPerBlock ?? 1);
+    globalThis.chrome?.runtime
+      ?.sendMessage({ type: 'reading-progress', count })
+      .catch(() => {});
+  }
 
   const createCapture = (reachedStart) => ({
     title: document.title,
@@ -395,7 +414,9 @@ export async function collectChat(options) {
         watched.set(key, { since: before.since, size, sameSince });
 
         const gaveUp = now - before.since >= (options.pictureLimitMs ?? 1000);
-        const isSettled = now - sameSince >= (options.settleMs ?? 0);
+        // Start quickly. Be careful from the moment a late picture has been seen.
+        const settleMs = hasLatePictures ? options.carefulSettleMs : options.settleMs;
+        const isSettled = now - sameSince >= (settleMs ?? 0);
         return !gaveUp && !(isLoaded(question) && isSettled);
       }),
     );
@@ -412,11 +433,12 @@ export async function collectChat(options) {
     const { top, bottom } = question.getBoundingClientRect();
     if (direction === 'up' && top < viewTop) {
       scrollTo(scroller.scrollTop - (viewTop - top) - 20);
+      await wait(options.renderWaitMs);
     } else if (direction === 'down' && bottom > viewBottom && top > viewTop) {
       const distance = Math.min(bottom - viewBottom, top - viewTop);
       scrollTo(scroller.scrollTop + distance);
+      await wait(options.renderWaitMs);
     }
-    await wait(options.renderWaitMs);
     await waitUntil(
       () => pendingQuestions().length === 0 || mustStop,
       2 * (options.pictureLimitMs ?? 1000),
@@ -476,6 +498,7 @@ export async function collectChat(options) {
   let reachedStart = false;
   let stuckSteps = 0;
   let blankSteps = 0;
+  let hasRestarted = false;
   try {
     await goToNewestMessage();
     await waitForQuestions('up');
@@ -508,7 +531,17 @@ export async function collectChat(options) {
       copyVisibleBlocks();
       await waitForQuestions('up');
       copyVisibleBlocks();
+      reportProgress();
 
+      if (hasLatePictures && !hasRestarted) {
+        // We were too quick for this page. Start over, carefully this time.
+        hasRestarted = true;
+        watched = new Map();
+        await goToNewestMessage();
+        await waitForQuestions('up');
+        copyVisibleBlocks();
+        continue;
+      }
       if (scroller.scrollTop < topBefore) {
         stuckSteps = 0;
         continue;

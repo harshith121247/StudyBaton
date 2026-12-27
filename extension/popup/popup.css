@@ -5,6 +5,7 @@
   --text: #1c1c1a;
   --muted: #5f5e5a;
   --line: #dddcd7;
+  --field: #85847e;
   --warning: #8a4b00;
   --accent: #1f6f54;
   --on-accent: #ffffff;
@@ -17,6 +18,7 @@
     --text: #f0efea;
     --muted: #aeada6;
     --line: #3b3a37;
+    --field: #85847e;
     --warning: #f0b35f;
     --accent: #6fc3a3;
     --on-accent: #10231c;
@@ -35,6 +37,9 @@ body {
 }
 
 h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 var(--space);
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
@@ -69,6 +74,7 @@ ol {
   list-style: none;
 }
 
+#progress,
 #warnings,
 #handoff,
 #files,
@@ -136,7 +142,7 @@ textarea {
   width: 100%;
   margin: 4px 0 12px;
   padding: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
   background: transparent;
   color: var(--text);

@@ -9,7 +9,8 @@ const READ_OPTIONS = {
   layouts: LAYOUTS,
   renderWaitMs: 50,
   drawLimitMs: 1500,
-  settleMs: 400,
+  settleMs: 120,
+  carefulSettleMs: 400,
   pictureLimitMs: 6000,
   olderMessagesWaitMs: 5000,
   timeLimitMs: 300000,
@@ -18,7 +19,7 @@ const READ_OPTIONS = {
 const STATUS = {
   reading: {
     title: 'Reading your chat…',
-    help: 'The page will scroll by itself. Long chats can take a few minutes. If this window closes, click the icon again to see the result.',
+    help: 'The page will scroll by itself. Long chats can take a minute or more. If this window closes, click the icon again to see the result.',
   },
   chatgpt: {
     title: 'No chat open yet',
@@ -41,6 +42,8 @@ const STATUS = {
     help: 'Refresh the ChatGPT page, then click this icon again.',
   },
 };
+
+let isReading = false;
 
 const find = (id) => document.getElementById(id);
 
@@ -199,12 +202,25 @@ async function readAndShow(tabId, readAgain) {
   find('warnings').hidden = true;
   find('report').hidden = true;
   showStatus(STATUS.reading);
+  isReading = true;
   try {
     showConversation(await readChat(tabId, readAgain));
   } catch (error) {
     showStatus(STATUS[error.code] ?? STATUS.unknown_error);
+  } finally {
+    isReading = false;
+    find('progress').hidden = true;
   }
 }
+
+// The page tells us how far it is. This line is outside the status area, so that screen
+// readers do not read out every new number.
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === 'reading-progress' && isReading) {
+    find('progress').textContent = `${message.count} messages so far`;
+    find('progress').hidden = false;
+  }
+});
 
 async function start() {
   // tabs.query always returns a list, so [tab] takes the first item out of it.

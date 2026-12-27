@@ -368,3 +368,52 @@ test('checks the end again, in case the newest message was slow to appear', asyn
   const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
   assert.deepEqual(idsOf(capture), allTurns(12));
 });
+
+test('turns careful when a picture without a spinner arrives late', async () => {
+  // The first pictures arrive while their question is still on the page, so they are
+  // noticed. The reader then has to find the ones it missed.
+  const loaded = new Set();
+  const change = (block, turn) => {
+    const question = globalThis.document.createElement('div');
+    question.setAttribute('data-question', '');
+    question.getBoundingClientRect = () => {
+      const { top } = block.getBoundingClientRect();
+      return { top, bottom: top + QUESTION_HEIGHT };
+    };
+    const show = () => {
+      loaded.add(turn);
+      question.innerHTML = '<p data-text>explain</p><img alt="slide.png">';
+    };
+    question.innerHTML = '<p data-text>explain</p>';
+    if (loaded.has(turn)) {
+      show();
+    } else {
+      setTimeout(show, turn % 3 === 0 ? 15 : 60);
+    }
+    block.append(question);
+  };
+  openLongChat({ turns: 15, change });
+  const capture = await collectChat({
+    ...OPTIONS,
+    layouts: [PICTURE_LAYOUT],
+    settleMs: 5,
+    carefulSettleMs: 120,
+  });
+  assert.deepEqual(idsOf(capture), allTurns(15));
+  assert.equal(capture.blocks.filter((html) => html.includes('<img')).length, 15);
+});
+
+test('reports progress while reading', async () => {
+  const counts = [];
+  globalThis.chrome = {
+    runtime: { sendMessage: async (message) => counts.push(message.count) },
+  };
+  openLongChat({ turns: 12 });
+  await collectChat(OPTIONS);
+  delete globalThis.chrome;
+  assert.equal(counts.at(-1), 12);
+  assert.deepEqual(
+    counts,
+    [...counts].sort((a, b) => a - b),
+  );
+});
