@@ -1,5 +1,7 @@
 # Demo video script
 
+The finished video is [demo.mp4](demo.mp4). Its popup is the real extension, and its two chat pages are drawings, which it says on screen. The script below is for recording a version on the real sites, if you want one.
+
 About 45 seconds, screen recording only. On a Mac, press Shift + Command + 5 and choose **Record Selected Portion**.
 
 **Before you record**

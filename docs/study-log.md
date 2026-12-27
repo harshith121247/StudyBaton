@@ -26,3 +26,4 @@ Try to include a chat with a PPT or PDF attached, a short chat, and one with cod
 | 26 Dec 2026 | A warning said messages may be missing when none were       | The warning looked at the page before late messages were drawn | Copy once more before deciding                               |
 | 27 Dec 2026 | Claude was not filled in if its page changed at that moment | The second try was skipped                                     | Always check again after a page change                       |
 | 27 Dec 2026 | Reading was slow                                            | A fixed wait at every question                                 | Start quickly and slow down only when a picture arrives late |
+| 27 Dec 2026 | A long file name was reported as only its end, "tems.pptx"  | The name was split into pieces on a test page                  | Join the pieces, and report names shown without an ending    |

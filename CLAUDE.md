@@ -115,6 +115,8 @@ fixtures/                Made-up or anonymised chat pages (HTML)
 docs/adr/                Decision records
 docs/study-log.md        Real study sessions and the problems they showed
 docs/demo-script.md      Plan for the demo video
+docs/demo.mp4            The demo video, 38 seconds
+docs/manual-test.md      Checks to do by hand, and their results
 ```
 
 **Dependency direction:** `popup` and `background` → `sites` → `core`. `core` imports nothing
@@ -323,4 +325,5 @@ Add a short entry here at the end of every phase.
 - **What was done so far:** StudyBaton reads faster, has its own icon, and has a proper front page on GitHub with pictures.
 - **What it can do now:** it reads most chats about 40% faster and shows how many messages it has read so far.
 - **How it works:** before, it paused at every question in case a picture was still loading. Now it walks quickly, like someone flipping through a notebook. If it notices that a picture turned up after it moved on, it goes back and reads slowly.
-- **Not yet:** five real study sessions, including a chat with a PPT or PDF. They are recorded in `docs/study-log.md`. After that comes version 1.0.
+- **Also done:** a 38-second demo video, and the manual checklist on test pages. The checklist found that a long file name could be cut to its last few letters. That is fixed.
+- **Not yet:** four more real study sessions, including a chat with a PPT or PDF. They are recorded in `docs/study-log.md`. After that comes version 1.0.
