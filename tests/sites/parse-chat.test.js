@@ -218,3 +218,23 @@ test('keeps a quoted part of the chat apart from the question about it', () => {
   const chat = readBlock(questionBlock(quoted));
   assert.equal(chat.messages[0].text, 'how was it m3 here\n\n[Quoted: “SC = M3”]');
 });
+
+test('reads file names that are cut in pieces or shown without an ending', () => {
+  const files = `
+    <div>
+      <div><span>Unit 5 File sys</span><span>tems.pptx</span></div>
+      <span>Presentation</span>
+    </div>
+    <div title="Unit 4 Paging.pdf"><span>Unit 4 Pag</span><span>ing.pdf</span></div>
+    <div><span>Unit 6 Security</span><span>Presentation</span></div>
+    <div><span>PDF</span><span>Past paper.pdf</span></div>
+    <div><span>my notes.pdf</span><span>notes.pdf</span></div>`;
+  assert.deepEqual(readBlock(questionBlock(files)).attachments, [
+    'Unit 5 File systems.pptx',
+    'Unit 4 Paging.pdf',
+    'Unit 6 Security (Presentation)',
+    'Past paper.pdf',
+    'my notes.pdf',
+    'notes.pdf',
+  ]);
+});

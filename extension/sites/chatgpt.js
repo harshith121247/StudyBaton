@@ -75,6 +75,9 @@ const THINKING_SELECTOR = '[data-assistant-reasoning-summary]';
 const FILE_NAME =
   /^[^\n/\\]{1,150}\.(pptx?|pdf|docx?|xlsx?|csv|txt|md|ipynb|py|js|java|c|cpp|zip|png|jpe?g|webp|heic)$/i;
 
+/** What ChatGPT writes under a file's name. */
+const FILE_LABEL = /^(pdf|presentation|document|spreadsheet|file)$/i;
+
 /**
  * Works out what kind of page an address points to.
  *
@@ -249,22 +252,50 @@ function findFileNames(message) {
     // Not the format we expected. The search below may still find the names.
   }
 
+  // A long name can be cut into pieces, and its last piece also looks like a file name.
+  const pieces = new Set();
   for (const element of message.querySelectorAll('*')) {
-    if (element.closest(USER_TEXT_SELECTOR)) {
+    if (element.closest(USER_TEXT_SELECTOR) || pieces.has(element)) {
       continue;
     }
-    const candidates = ['aria-label', 'title', 'alt'].map((name) =>
-      element.getAttribute(name),
-    );
-    if (element.children.length === 0) {
-      candidates.push(element.textContent);
+    const found = ['aria-label', 'title', 'alt']
+      .map((name) => element.getAttribute(name)?.trim() ?? '')
+      .concat(fileNameInText(element))
+      .filter((text) => FILE_NAME.test(text));
+    found.forEach((name) => names.add(name));
+    if (found.includes(element.textContent.trim())) {
+      element.querySelectorAll('*').forEach((piece) => pieces.add(piece));
     }
-    candidates
-      .map((text) => text?.trim() ?? '')
-      .filter((text) => FILE_NAME.test(text))
-      .forEach((name) => names.add(name));
+
+    const name = nameWithoutEnding(element);
+    if (name !== '') {
+      names.add(name);
+    }
   }
   return [...names];
+}
+
+/** Reads a name from one element, or from pieces such as "Unit 5 File sys" + "tems.pptx". */
+function fileNameInText(element) {
+  const pieces = [...element.children];
+  const isCutInPieces =
+    pieces.length > 1 &&
+    pieces.every((piece) => piece.children.length === 0) &&
+    pieces
+      .slice(0, -1)
+      .map((piece) => piece.textContent.trim())
+      .every((text) => text !== '' && !FILE_NAME.test(text) && !FILE_LABEL.test(text));
+  return pieces.length === 0 || isCutInPieces ? element.textContent.trim() : '';
+}
+
+/** Finds a name shown without its ending, such as "Unit 6 Security" above "Presentation". */
+function nameWithoutEnding(label) {
+  const text = label.textContent.trim();
+  const name = label.previousElementSibling?.textContent.trim() ?? '';
+  const isUseful = name !== '' && name.length <= 150 && !FILE_NAME.test(name);
+  return label.children.length === 0 && FILE_LABEL.test(text) && isUseful
+    ? `${name} (${text})`
+    : '';
 }
 
 function cleanTitle(title) {
