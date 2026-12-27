@@ -355,3 +355,16 @@ test('gives no false warning when tall screenshots push other messages away', as
   assert.deepEqual(idsOf(capture), allTurns(14));
   assert.equal(capture.hasGap, false);
 });
+
+test('checks the end again, in case the newest message was slow to appear', async () => {
+  let hasSeenStart = false;
+  const change = (block, turn) => {
+    hasSeenStart = hasSeenStart || turn === 0;
+    if (turn === 11 && !hasSeenStart) {
+      queueMicrotask(() => block.remove());
+    }
+  };
+  openLongChat({ turns: 12, startAt: 2000, change });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
+  assert.deepEqual(idsOf(capture), allTurns(12));
+});

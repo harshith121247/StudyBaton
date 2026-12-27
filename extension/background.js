@@ -76,6 +76,8 @@ async function fillTab(tabId) {
     const result = await runInTab(tabId, fillClaude, {
       text: pending.text,
       selectors: MESSAGE_BOX_SELECTORS,
+      // Chrome can report the old address for a moment after the page has moved on.
+      path: new URL(url).pathname,
       timeLimitMs: FILL_TIME_LIMIT_MS,
     });
     const { url: urlAfter } = await chrome.tabs.get(tabId);
@@ -91,9 +93,10 @@ async function fillTab(tabId) {
     // next change of the tab tries again.
   } finally {
     busyTabs.delete(tabId);
-  }
-  if (changedTabs.has(tabId)) {
-    fillTab(tabId);
+    // This must stay inside `finally`: the early returns above skip anything after it.
+    if (changedTabs.has(tabId)) {
+      fillTab(tabId);
+    }
   }
 }
 

@@ -535,7 +535,16 @@ export async function collectChat(options) {
       }
     }
     if (reachedStart) {
-      await goThroughAgain();
+      // The newest message may have been slow to appear when we began.
+      const newestBefore = order.at(-1);
+      await goToNewestMessage();
+      await waitForQuestions('up');
+      copyVisibleBlocks();
+      if (order.at(-1) !== newestBefore || hasUnfinished() || hasOpenSpace()) {
+        scrollTo(-scroller.scrollHeight);
+        await waitUntilDrawn();
+        await goThroughAgain();
+      }
     }
   } catch (error) {
     finish(null);

@@ -5,13 +5,17 @@
  * Chrome runs this function INSIDE the Claude page, so it cannot use anything defined
  * outside its own body.
  *
- * @param {{ text: string, selectors: string[], timeLimitMs: number }} options
+ * @param {{
+ *   text: string,
+ *   selectors: string[],
+ *   path: string,
+ *   timeLimitMs: number
+ * }} options path is the page we expect to be on, such as '/new'
  * @returns {Promise<'filled' | 'no_message_box' | 'not_accepted' | 'page_changed'>}
  */
-export async function fillClaude({ text, selectors, timeLimitMs }) {
+export async function fillClaude({ text, selectors, path, timeLimitMs }) {
   const POLL_MS = 250;
   const deadline = performance.now() + timeLimitMs;
-  const startPath = window.location.pathname;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const findBox = () =>
@@ -32,7 +36,7 @@ export async function fillClaude({ text, selectors, timeLimitMs }) {
 
   let box = null;
   while (performance.now() < deadline) {
-    if (window.location.pathname !== startPath) {
+    if (window.location.pathname !== path) {
       return 'page_changed';
     }
     const found = findBox();

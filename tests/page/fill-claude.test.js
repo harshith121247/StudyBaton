@@ -4,7 +4,12 @@ import { JSDOM } from 'jsdom';
 import { fillClaude } from '../../extension/page/fill-claude.js';
 
 const GLOBALS = ['document', 'window', 'DataTransfer', 'ClipboardEvent'];
-const OPTIONS = { text: 'line one\nline two', selectors: ['.box'], timeLimitMs: 1500 };
+const OPTIONS = {
+  text: 'line one\nline two',
+  selectors: ['.box'],
+  timeLimitMs: 1500,
+  path: '/new',
+};
 
 afterEach(() => GLOBALS.forEach((name) => delete globalThis[name]));
 
@@ -87,4 +92,12 @@ test('stops when the page moves on', async () => {
   const { window } = openPage(null);
   setTimeout(() => window.history.pushState({}, '', '/login'), 300);
   assert.equal(await fillClaude(OPTIONS), 'page_changed');
+});
+
+test('notices at once when the page had already moved on before it started', async () => {
+  const { window } = openPage(null);
+  window.history.pushState({}, '', '/login');
+  const startedAt = performance.now();
+  assert.equal(await fillClaude(OPTIONS), 'page_changed');
+  assert.ok(performance.now() - startedAt < 200);
 });
