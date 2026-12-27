@@ -9,3 +9,5 @@
 - If there is still no answer, write `[No answer was found here]` in its place, show a warning, and add the block to the problem report with its words hidden.
 
 **Consequences.** Some questions really have no answer, for example when it was stopped before it began. Those chats now show a warning and take longer to read, because the reader goes through the chat a second time.
+
+**Update, same day.** A problem report from a real chat showed the cause. ChatGPT first adds an empty box for an answer (`data-dil-response`) and a script draws the words into it shortly after. Checking that the box exists is not enough. The reader now stops at each answer on screen until it has words, for up to 6 seconds. On a test page built from that report, with words arriving after 0.3 to 3 seconds, 0.5.2 lost 14 of 16 answers and 0.5.3 read all of them, but took 35 seconds instead of 11.

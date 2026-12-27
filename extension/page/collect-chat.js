@@ -15,6 +15,8 @@
  *     loadsWhileScrolling: boolean,
  *     questionSelector?: string,
  *     answerSelector?: string,
+ *     answerPartSelector?: string,
+ *     labelSelector?: string,
  *     contentSelector?: string,
  *     busySelector?: string,
  *     messagesPerBlock?: number
@@ -135,12 +137,32 @@ export async function collectChat(options) {
     if (block.textContent.trim() === '') {
       return false;
     }
-    return questionsIn(block).every(isLoaded);
+    return questionsIn(block).every(isLoaded) && emptyAnswers(block).length === 0;
   }
 
   // One block holds a question and its answer. The answer can be drawn later.
   function hasAnswer(block) {
     return !layout.answerSelector || block.querySelector(layout.answerSelector) !== null;
+  }
+
+  // ChatGPT can add the box of an answer first and draw the words into it later.
+  function emptyAnswers(block) {
+    if (!layout.answerSelector) {
+      return [];
+    }
+    const isEmpty = (element) =>
+      element.textContent.trim() === '' &&
+      element.querySelector('img, canvas, video, iframe') === null;
+    return [...block.querySelectorAll(layout.answerSelector)].filter((answer) => {
+      const parts = layout.answerPartSelector
+        ? [...answer.querySelectorAll(layout.answerPartSelector)]
+        : [];
+      const copy = answer.cloneNode(true);
+      if (layout.labelSelector) {
+        copy.querySelectorAll(layout.labelSelector).forEach((label) => label.remove());
+      }
+      return isEmpty(copy) || parts.some(isEmpty);
+    });
   }
 
   function questionsIn(block) {
@@ -369,11 +391,6 @@ export async function collectChat(options) {
       inView.length > 0 &&
       topIsFilled &&
       inView.every(({ block }) => block.textContent.trim() !== '') &&
-      !blocks
-        .slice(0, -1)
-        .some(
-          ({ id, block }) => !hasAnswer(block) && isWorthWaitingFor(`answer of ${id}`),
-        ) &&
       !measureSpaces(blocks).some(
         ({ pair, space }) => isTooLarge(space) && isWorthWaitingFor(pair),
       )
@@ -438,9 +455,42 @@ export async function collectChat(options) {
     );
   }
 
+  /** Block id → when we first had to wait for its answer. */
+  let answersWaitedFor = new Map();
+
+  // Answers on screen that are missing or still empty.
+  function hasPendingAnswer() {
+    const now = performance.now();
+    const isPending = ({ id, block }, i, blocks) => {
+      const isNewest = i === blocks.length - 1;
+      const isMissing = !hasAnswer(block) && !isNewest;
+      const isEmpty = emptyAnswers(block).some((answer) =>
+        isInView(answer.getBoundingClientRect()),
+      );
+      if (!isMissing && !isEmpty) {
+        return false;
+      }
+      if (!answersWaitedFor.has(id)) {
+        answersWaitedFor.set(id, now);
+      }
+      return now - answersWaitedFor.get(id) < (options.pictureLimitMs ?? 1000);
+    };
+    return visibleBlocks()
+      .filter((visible) => isInView(visible))
+      .some(isPending);
+  }
+
+  async function waitForAnswers() {
+    await waitUntil(
+      () => !hasPendingAnswer() || mustStop,
+      2 * (options.pictureLimitMs ?? 1000),
+    );
+  }
+
   // Screenshots start loading only once they are on screen, so show the whole question
   // and then wait for it.
   async function waitForQuestions(direction) {
+    await waitForAnswers();
     const [question] = pendingQuestions();
     if (!question) {
       return;
@@ -483,6 +533,7 @@ export async function collectChat(options) {
   async function goThroughAgain() {
     let topBefore = null;
     watched = new Map();
+    answersWaitedFor = new Map();
     while (
       !mustStop &&
       scroller.scrollTop !== topBefore &&

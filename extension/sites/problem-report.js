@@ -2,7 +2,7 @@
 // are hidden: only the page's building blocks remain.
 
 const MAX_EXAMPLES = 6;
-const MAX_LENGTH = 2500;
+const MAX_LENGTH = 4000;
 
 // These say how the page is built and never hold a person's words.
 const SAFE_ATTRIBUTES = ['class', 'role', 'type', 'dir', 'aria-hidden', 'hidden'];

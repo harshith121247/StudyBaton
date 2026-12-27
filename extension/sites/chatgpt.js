@@ -25,6 +25,8 @@ export const LAYOUTS = [
     loadsWhileScrolling: true,
     questionSelector: '[data-transcript-key^="user-message-"]',
     answerSelector: '[data-turn-response="answer"]',
+    answerPartSelector: '[data-dil-response]',
+    labelSelector: '[data-conversation-role]',
     contentSelector: 'img, canvas, video, [data-user-message-bubble]',
     busySelector: [
       '[role="progressbar"], [aria-busy="true"]',
@@ -142,7 +144,7 @@ export function parseChat(capture, parseHtml) {
     ) {
       messages.push({ role: 'assistant', text: '[No answer was found here]' });
       unanswered += 1;
-      problems.push(blockBefore);
+      problems.push(withoutQuestion(blockBefore));
     }
     blockBefore = page.body;
 
@@ -217,6 +219,13 @@ function findMessages(document) {
   return [...document.querySelectorAll(MESSAGE_SELECTOR)].filter(
     (element) => !element.parentElement?.closest(MESSAGE_SELECTOR),
   );
+}
+
+/** The rest of the block shows best where its answer might be. */
+function withoutQuestion(block) {
+  const copy = block.cloneNode(true);
+  copy.querySelectorAll(MESSAGE_SELECTOR).forEach((message) => message.replaceChildren());
+  return copy;
 }
 
 /** Reads whatever is in a block besides the messages we recognise. */

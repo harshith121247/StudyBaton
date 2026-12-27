@@ -446,3 +446,54 @@ test('finishes when a question never gets an answer', async () => {
   assert.deepEqual(idsOf(capture), allTurns(10));
   assert.equal(capture.reachedStart, true);
 });
+
+const DRAWN_LATER_LAYOUT = {
+  ...ANSWER_LAYOUT,
+  answerPartSelector: '[data-drawn-later]',
+  labelSelector: '[data-label]',
+};
+
+// The answer's box is there from the start, with only its hidden label in it.
+function emptyAnswers(delayFor) {
+  const drawn = new Set();
+  return (block, turn) => {
+    block.insertAdjacentHTML(
+      'beforeend',
+      '<div data-answer><h4 data-label>ChatGPT said:</h4><div data-drawn-later></div></div>',
+    );
+    block.querySelector('[data-answer]').getBoundingClientRect = () => {
+      const { top, bottom } = block.getBoundingClientRect();
+      return { top: top + 100, bottom };
+    };
+    const show = () => {
+      drawn.add(turn);
+      block.querySelector('[data-drawn-later]').innerHTML = '<p>the words</p>';
+    };
+    const delay = delayFor(turn);
+    if (drawn.has(turn)) {
+      show();
+    } else if (delay !== Infinity) {
+      setTimeout(show, delay);
+    }
+  };
+}
+const answersIn = (capture) =>
+  capture.blocks.filter((html) => html.includes('the words')).length;
+
+test('waits for the words of an answer, not only for its empty box', async () => {
+  openLongChat({ turns: 10, change: emptyAnswers((turn) => (turn % 3 === 0 ? 150 : 0)) });
+  const capture = await collectChat({ ...OPTIONS, layouts: [DRAWN_LATER_LAYOUT] });
+  assert.deepEqual(idsOf(capture), allTurns(10));
+  assert.equal(answersIn(capture), 10);
+});
+
+test('finishes when the words of an answer never appear', async () => {
+  openLongChat({ turns: 6, change: emptyAnswers((turn) => (turn === 2 ? Infinity : 0)) });
+  const capture = await collectChat({
+    ...OPTIONS,
+    pictureLimitMs: 200,
+    layouts: [DRAWN_LATER_LAYOUT],
+  });
+  assert.equal(capture.reachedStart, true);
+  assert.equal(answersIn(capture), 5);
+});

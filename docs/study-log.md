@@ -29,3 +29,4 @@ Try to include a chat with a PPT or PDF attached, a short chat, and one with cod
 | 27 Dec 2026 | A long file name was reported as only its end, "tems.pptx"     | The name was split into pieces on a test page                  | Join the pieces, and report names shown without an ending    |
 | 27 Dec 2026 | The first answer in a PDF chat was missing, with no warning    | Only the question was checked, not its answer                  | Wait and go back for answers, and warn if there is none      |
 | 27 Dec 2026 | File names and ":codex-annotation" were mixed into the answers | ChatGPT adds source labels below its text                      | Leave those labels out                                       |
+| 27 Dec 2026 | 3 answers could not be read and 1 was not found                | ChatGPT adds an empty box first and draws the words later      | Wait until an answer has words                               |
