@@ -1,0 +1,28 @@
+# Study log
+
+One entry for each real study session, plus every problem it showed. Write no private chat text here.
+
+## Sessions
+
+Version 1.0 needs five sessions where you did not have to explain anything again to Claude by hand.
+
+| #   | Date        | Chat                                                    | Version | Did Claude carry on correctly? | Problems |
+| --- | ----------- | ------------------------------------------------------- | ------- | ------------------------------ | -------- |
+| 1   | 27 Dec 2026 | Distributed systems, 68 messages, 32 files, screenshots | 0.4     | Yes                            | None     |
+| 2   |             |                                                         |         |                                |          |
+| 3   |             |                                                         |         |                                |          |
+| 4   |             |                                                         |         |                                |          |
+| 5   |             |                                                         |         |                                |          |
+
+Try to include a chat with a PPT or PDF attached, a short chat, and one with code.
+
+## Problems found and fixed
+
+| Found       | Problem                                                     | Cause                                                          | Fix                                                          |
+| ----------- | ----------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------ |
+| 26 Dec 2026 | 15 of 68 messages could not be read                         | Screenshots load later than text                               | Wait for a picture while its question is on screen           |
+| 26 Dec 2026 | A second reading found 64 messages instead of 68            | Moving to show one question pushed its neighbours off the page | Copy before moving, and notice empty space between messages  |
+| 26 Dec 2026 | 6 questions about a quoted part of the chat were unreadable | ChatGPT stores quoted replies in a different place             | Read words from anywhere inside the question                 |
+| 26 Dec 2026 | A warning said messages may be missing when none were       | The warning looked at the page before late messages were drawn | Copy once more before deciding                               |
+| 27 Dec 2026 | Claude was not filled in if its page changed at that moment | The second try was skipped                                     | Always check again after a page change                       |
+| 27 Dec 2026 | Reading was slow                                            | A fixed wait at every question                                 | Start quickly and slow down only when a picture arrives late |

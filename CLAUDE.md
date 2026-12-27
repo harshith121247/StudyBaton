@@ -91,6 +91,7 @@ owner asks.
 ```
 extension/
   manifest.json          Name, permissions, entry points
+  icons/                 PNG icons, made from docs/images/icon.svg
   popup/                 popup.html, popup.css, popup.js (the only UI)
   background.js          Service worker: opens Claude and fills in the handoff
   page/
@@ -112,6 +113,8 @@ extension/
 tests/                   Mirrors extension/
 fixtures/                Made-up or anonymised chat pages (HTML)
 docs/adr/                Decision records
+docs/study-log.md        Real study sessions and the problems they showed
+docs/demo-script.md      Plan for the demo video
 ```
 
 **Dependency direction:** `popup` and `background` → `sites` → `core`. `core` imports nothing
@@ -314,3 +317,10 @@ Add a short entry here at the end of every phase.
 - **Tested:** the owner used it on a real chat with the real Claude site, and it worked
   (27 December 2026).
 - **Not yet:** pictures still have to be attached by hand.
+
+### Phase 4: Real study use & polish (in progress)
+
+- **What was done so far:** StudyBaton reads faster, has its own icon, and has a proper front page on GitHub with pictures.
+- **What it can do now:** it reads most chats about 40% faster and shows how many messages it has read so far.
+- **How it works:** before, it paused at every question in case a picture was still loading. Now it walks quickly, like someone flipping through a notebook. If it notices that a picture turned up after it moved on, it goes back and reads slowly.
+- **Not yet:** five real study sessions, including a chat with a PPT or PDF. They are recorded in `docs/study-log.md`. After that comes version 1.0.
