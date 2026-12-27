@@ -6,13 +6,13 @@ One entry for each real study session, plus every problem it showed. Write no pr
 
 Version 1.0 needs five sessions where you did not have to explain anything again to Claude by hand.
 
-| #   | Date        | Chat                                                    | Version | Did Claude carry on correctly? | Problems                                                                     |
-| --- | ----------- | ------------------------------------------------------- | ------- | ------------------------------ | ---------------------------------------------------------------------------- |
-| 1   | 27 Dec 2026 | Distributed systems, 68 messages, 32 files, screenshots | 0.4     | Yes                            | None                                                                         |
-| 2   | 27 Dec 2026 | Explaining a research paper, PDF attached               | 0.5.2   | Yes                            | In 0.5.1 ChatGPT's first answer was missing, with no warning. Fixed in 0.5.2 |
-| 3   |             |                                                         |         |                                |                                                                              |
-| 4   |             |                                                         |         |                                |                                                                              |
-| 5   |             |                                                         |         |                                |                                                                              |
+| #   | Date        | Chat                                                    | Version   | Did Claude carry on correctly? | Problems                                                                     |
+| --- | ----------- | ------------------------------------------------------- | --------- | ------------------------------ | ---------------------------------------------------------------------------- |
+| 1   | 27 Dec 2026 | Distributed systems, 68 messages, 32 files, screenshots | 0.4       | Yes                            | None                                                                         |
+| 2   | 27 Dec 2026 | Explaining a research paper, PDF attached               | 0.5.2     | Yes                            | In 0.5.1 ChatGPT's first answer was missing, with no warning. Fixed in 0.5.2 |
+| 3   | 27 Dec 2026 | Started signed out of Claude, then signed in            | Not noted | Yes                            | None                                                                         |
+| 4   |             |                                                         |           |                                |                                                                              |
+| 5   |             |                                                         |           |                                |                                                                              |
 
 Try to include a chat with a PPT or PDF attached, a short chat, and one with code.
 

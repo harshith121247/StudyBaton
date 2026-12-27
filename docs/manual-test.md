@@ -25,7 +25,7 @@ Do this on real chats before merging a phase. After any code change, press the r
 | Code, table and maths                | Pass             | Not yet                           |
 | PPT and PDF names                    | Pass             | PDF name: pass, 0.5. PPT: not yet |
 | Continue in Claude, signed in        | Pass             | Pass, 0.4                         |
-| Continue in Claude, signed out       | Pass             | Not yet                           |
+| Continue in Claude, signed out       | Pass             | Pass, version not noted           |
 | Claude names the topic and next step | Cannot be tested | Pass, 0.2, pasted by hand         |
 | Close the popup and open it again    | Pass             | Not yet                           |
 | ChatGPT home page and another site   | Pass             | Not yet                           |
