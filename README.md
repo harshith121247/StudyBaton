@@ -9,7 +9,7 @@ You are studying with ChatGPT, the free limit runs out, and Claude knows nothing
   <img src="docs/images/popup-dark.png" alt="The same popup in dark mode" width="340" />
 </p>
 
-_The chat in these pictures is made up._ Watch the [38-second demo](docs/demo.mp4).
+_The chat in these pictures is made up._ Watch the [47-second demo](docs/demo.mp4).
 
 **Status:** ChatGPT to Claude works from start to finish. Version 1.0 follows after five real study sessions, recorded in the [study log](docs/study-log.md).
 
