@@ -333,5 +333,5 @@ Add a short entry here at the end of every phase.
 - **Some answers came twice after a refresh:** ChatGPT loads older messages in batches, and a batch can start with an answer whose question is still on its way. That block gets a new name later, like a parcel that is relabelled, so StudyBaton counted it twice. It now looks at the id of the answer, which stays the same.
 - **One exchange was missing after closing and opening the popup:** a normal reading was fine. StudyBaton remembered the unfinished result and showed it again, like handing in the same page with a line missing. Now, if it knows something is missing, it reads the chat once more from the start.
 - **Study sessions:** all five are done. They are recorded in `docs/study-log.md`.
-- **Released:** version 1.0.0, on 29 December 2026.
-- **Not yet:** pictures and files are not copied, only their names. A real PPT was never tested. If ChatGPT changes its page, StudyBaton may need a fix. AI summaries are Phase 5, which is optional.
+- **Released:** version 1.0.0, on 29 December 2026. The owner also tested it with a real PPT.
+- **Not yet:** pictures and files are not copied, only their names. If ChatGPT changes its page, StudyBaton may need a fix. AI summaries are Phase 5, which is optional.

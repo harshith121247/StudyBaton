@@ -11,7 +11,7 @@ You are studying with ChatGPT, the free limit runs out, and Claude knows nothing
 
 _The chat in these pictures is made up._ Watch the [47-second demo](docs/demo.mp4).
 
-**Status:** version 1.0. ChatGPT to Claude works from start to finish, and was used in five real study sessions, recorded in the [study log](docs/study-log.md). A PowerPoint attachment has only been tested on made-up pages.
+**Status:** version 1.0. ChatGPT to Claude works from start to finish, and was used in five real study sessions, recorded in the [study log](docs/study-log.md).
 
 ## What it does
 
