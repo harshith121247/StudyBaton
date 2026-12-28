@@ -340,3 +340,10 @@ test('joins bold pieces of one name', () => {
   );
   assert.equal(chat.messages[1].text, '**ADC_init()**\n\n`**`**a** **b**');
 });
+
+test('warns when the messages may come from another chat', () => {
+  const blocks = [turn(1, bubble('Hi'), answered('<p>Hello</p>'))];
+  const capture = { title: 'T', blocks, reachedStart: true, hasGap: false };
+  const { warnings } = parseChat({ ...capture, mayBeOtherChat: true }, parseHtml);
+  assert.match(warnings[0], /another chat/);
+});
