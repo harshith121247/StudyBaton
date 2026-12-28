@@ -18,6 +18,7 @@
  *     answerPartSelector?: string,
  *     labelSelector?: string,
  *     chatIdAttribute?: string,
+ *     answerIdAttribute?: string,
  *     contentSelector?: string,
  *     busySelector?: string,
  *     messagesPerBlock?: number
@@ -38,7 +39,8 @@
  *   reachedStart: boolean,
  *   hasGap: boolean,
  *   gaps: string[],
- *   mayBeOtherChat: boolean
+ *   mayBeOtherChat: boolean,
+ *   wasInterrupted: boolean
  * }>}
  */
 export async function collectChat(options) {
@@ -79,7 +81,12 @@ export async function collectChat(options) {
     const capture = isSameChat
       ? await Promise.race([earlierRun.finished, wait(options.timeLimitMs)])
       : null;
-    if (capture?.reachedStart && capture.blocks.length > 0 && earlierRun.isUpToDate()) {
+    const isUsable =
+      capture?.reachedStart &&
+      !capture.wasInterrupted &&
+      !capture.hasGap &&
+      capture.blocks.length > 0;
+    if (isUsable && earlierRun.isUpToDate()) {
       return capture;
     }
   }
@@ -135,6 +142,7 @@ export async function collectChat(options) {
       hasGap: false,
       gaps: [],
       mayBeOtherChat: false,
+      wasInterrupted: false,
     });
   }
 
@@ -150,10 +158,81 @@ export async function collectChat(options) {
   let hasSeenThisChat = false;
   const isOtherChat = (chatId) =>
     hasSeenThisChat && Boolean(chatId) && !isThisChat(chatId);
+  /** Names of blocks that we did not copy, for the problem report. */
+  const leftOut = { hidden: new Set(), otherChat: new Set() };
+
+  function belongsToOtherChat(block) {
+    const isOther = isOtherChat(chatIdOf(block));
+    if (isOther) {
+      leftOut.otherChat.add(block.getAttribute(layout.idAttribute));
+    }
+    return isOther;
+  }
 
   function showsOnlyOtherChat() {
     const chatIds = findShown(layout).map(chatIdOf).filter(Boolean);
     return chatIds.length > 0 && !chatIds.some(isThisChat);
+  }
+
+  /** Answer id → the name of the block it was first seen in. */
+  const blockOfAnswer = new Map();
+  /** A later name of a block → its first name. */
+  const firstNames = new Map();
+
+  // ChatGPT loads older messages in batches. A batch can begin with an answer whose
+  // question is not there yet. Its block gets another name once the question arrives, but
+  // the id of the answer stays the same.
+  function nameOf(block) {
+    const ownName = block.getAttribute(layout.idAttribute);
+    const name = firstNames.get(ownName) ?? ownName;
+    const { answerIdAttribute } = layout;
+    const answerId =
+      answerIdAttribute &&
+      block.querySelector(`[${answerIdAttribute}]`)?.getAttribute(answerIdAttribute);
+    if (!name || !answerId) {
+      return name;
+    }
+    const knownName = blockOfAnswer.get(answerId);
+    if (!knownName) {
+      blockOfAnswer.set(answerId, name);
+      return name;
+    }
+    if (knownName !== name) {
+      joinBlocks(name, knownName);
+    }
+    return knownName;
+  }
+
+  /** Two names turned out to be the same block. Keeps everything under the first one. */
+  function joinBlocks(name, firstName) {
+    firstNames.set(name, firstName);
+    firstNames.forEach((target, key) => {
+      if (target === name) {
+        firstNames.set(key, firstName);
+      }
+    });
+    blockOfAnswer.forEach((target, key) => {
+      if (target === name) {
+        blockOfAnswer.set(key, firstName);
+      }
+    });
+    if (order.includes(firstName)) {
+      order = order.filter((id) => id !== name);
+    } else {
+      order = order.map((id) => (id === name ? firstName : id));
+    }
+    if (copies.has(name)) {
+      keepFuller(firstName, copies.get(name));
+      copies.delete(name);
+    }
+    [...spaces].forEach(([pair, space]) => {
+      const names = pair.split('\n');
+      if (names.includes(name)) {
+        const joined = names.map((id) => (id === name ? firstName : id)).join('\n');
+        spaces.delete(pair);
+        spaces.set(joined, Math.min(space, spaces.get(joined) ?? Infinity));
+      }
+    });
   }
 
   // The blocks on the page right now, from top to bottom as you see them.
@@ -162,12 +241,13 @@ export async function collectChat(options) {
       mustStop = true;
     }
     const shown = findShown(layout);
+    noteHidden();
     hasSeenThisChat ||= shown.some((block) => isThisChat(chatIdOf(block)));
     const blocks = shown
-      .filter((block) => !isOtherChat(chatIdOf(block)))
+      .filter((block) => !belongsToOtherChat(block))
       .filter((block) => !block.parentElement?.closest(layout.selector))
       .map((block) => ({
-        id: block.getAttribute(layout.idAttribute),
+        id: nameOf(block),
         top: block.getBoundingClientRect().top,
         bottom: block.getBoundingClientRect().bottom,
         block,
@@ -320,19 +400,32 @@ export async function collectChat(options) {
       html: clone.outerHTML,
       isFinished: isFinished(block),
       hasAnswer: hasAnswer(block),
+      hasQuestion: !layout.questionSelector || questionsIn(block).length > 0,
       chatId: chatIdOf(block),
       questionLength: questionsIn(clone).reduce(
         (total, question) => total + question.innerHTML.length,
         0,
       ),
     };
-    // A block can be half empty at first, so keep the fullest copy we have seen. Pictures
-    // add no text, so with equal text the longer HTML wins.
     const previous = copies.get(id);
-    if (previous?.isFinished && copy.questionLength > previous.questionLength) {
+    if (
+      previous?.isFinished &&
+      previous.questionLength > 0 &&
+      copy.questionLength > previous.questionLength
+    ) {
       hasLatePictures = true;
     }
+    keepFuller(id, copy);
+  }
+
+  // A block can be half empty at first, so keep the fullest copy we have seen. Pictures
+  // add no text, so with equal text the longer HTML wins.
+  function keepFuller(id, copy) {
+    const previous = copies.get(id);
     const isFuller = () => {
+      if (copy.hasQuestion !== previous.hasQuestion) {
+        return copy.hasQuestion;
+      }
       if (copy.isFinished !== previous.isFinished) {
         return copy.isFinished;
       }
@@ -502,7 +595,9 @@ export async function collectChat(options) {
   // The newest question may have no answer, because the limit was reached.
   const hasMissingAnswer = () =>
     order.slice(0, -1).some((id) => !copies.get(id).hasAnswer);
-  const isIncomplete = () => hasUnfinished() || hasMissingAnswer() || hasOpenSpace();
+  const hasMissingQuestion = () => order.some((id) => !copies.get(id).hasQuestion);
+  const isIncomplete = () =>
+    hasUnfinished() || hasMissingAnswer() || hasMissingQuestion() || hasOpenSpace();
 
   // Tells the popup how far we are. Nobody may be listening, and that is fine.
   function reportProgress() {
@@ -532,6 +627,24 @@ export async function collectChat(options) {
     }, options.pictureLimitMs ?? 1000);
   }
 
+  function noteHidden() {
+    document.querySelectorAll(layout.selector).forEach((block) => {
+      if (!isShown(block)) {
+        leftOut.hidden.add(block.getAttribute(layout.idAttribute));
+      }
+    });
+  }
+
+  // Our own note for the problem report. It holds only counts.
+  function describeLeftOut() {
+    const count = (names) =>
+      [...names].filter((name) => !copies.has(firstNames.get(name) ?? name)).length;
+    const hidden = count(leftOut.hidden);
+    const otherChat = count(leftOut.otherChat);
+    const note = `left out: ${hidden} hidden, ${otherChat} with another chat id`;
+    return `<div data-study-baton-note="${note}"></div>`;
+  }
+
   function createCapture(reachedStart) {
     // Something of the chat you had open before may have been copied at the very start.
     order = order.filter((id) => !isOtherChat(copies.get(id).chatId));
@@ -543,11 +656,14 @@ export async function collectChat(options) {
       hasGap: hasBlockWithoutId || hasOpenSpace(),
       gaps: [
         ...openPairs().map(describeGap),
+        ...(hasOpenSpace() ? [describeLeftOut()] : []),
         ...(hasBlockWithoutId
           ? ['<div data-study-baton-note="gap, block without its own id"></div>']
           : []),
       ],
       mayBeOtherChat: chatIds.length > 0 && !chatIds.some(isThisChat),
+      // Then the popup reads the chat again when it is opened the next time.
+      wasInterrupted: mustStop && isIncomplete(),
     };
   }
 
@@ -799,25 +915,46 @@ export async function collectChat(options) {
     }
   }
 
+  // The page can let go of older messages after we have read them. Then they have to load
+  // again before a second look can start at the first one.
+  async function goToOldestMessage() {
+    const isThere = () => visibleBlocks()[0]?.id === order[0];
+    for (let tries = 0; tries < 50 && !mustStop; tries += 1) {
+      const heightBefore = scroller.scrollHeight;
+      scrollTo(-scroller.scrollHeight);
+      await waitUntilDrawn();
+      const hasChanged = () => scroller.scrollHeight !== heightBefore;
+      await waitUntil(
+        () => isThere() || hasChanged() || mustStop,
+        options.olderMessagesWaitMs,
+      );
+      if (isThere() || !hasChanged()) {
+        return;
+      }
+    }
+  }
+
   // Slow pictures and messages are usually ready the second time they come into view.
   async function goThroughAgain() {
-    let topBefore = null;
+    let stalls = 0;
     watched = new Map();
     answersWaitedFor = new Map();
     const visits = new Map();
     while (
       !mustStop &&
-      scroller.scrollTop !== topBefore &&
+      stalls < 3 &&
       isIncomplete() &&
       performance.now() - startedAt < options.timeLimitMs
     ) {
-      topBefore = scroller.scrollTop;
+      const topBefore = scroller.scrollTop;
       copyVisibleBlocks();
       scrollTo(topBefore + Math.max(scroller.clientHeight * 0.85, 200));
       await waitUntilDrawn();
       await waitForQuestions('down');
       copyVisibleBlocks();
       await visitUnread(visits);
+      // The page can hold its position for a moment while it draws.
+      stalls = scroller.scrollTop === topBefore ? stalls + 1 : 0;
     }
   }
 
@@ -865,7 +1002,7 @@ export async function collectChat(options) {
       .flatMap((node) => [node, ...node.querySelectorAll(layout.selector)])
       .filter((node) => node.matches(layout.selector))
       .forEach((block) => {
-        const id = block.getAttribute(layout.idAttribute);
+        const id = nameOf(block);
         if (copies.has(id)) {
           copyBlock(id, block);
         }
@@ -956,7 +1093,9 @@ export async function collectChat(options) {
       if (order.at(-1) !== newestBefore || isIncomplete()) {
         // Repeat as long as it helps.
         const countUnread = () =>
-          order.filter((id) => !copies.get(id).isFinished || !copies.get(id).hasAnswer)
+          order
+            .map((id) => copies.get(id))
+            .filter((copy) => !copy.isFinished || !copy.hasAnswer || !copy.hasQuestion)
             .length + openPairs().length;
         let unreadBefore = Infinity;
         for (let pass = 0; pass < 5 && isIncomplete() && !mustStop; pass += 1) {
@@ -964,8 +1103,7 @@ export async function collectChat(options) {
             break;
           }
           unreadBefore = countUnread();
-          scrollTo(-scroller.scrollHeight);
-          await waitUntilDrawn();
+          await goToOldestMessage();
           await goThroughAgain();
         }
       }

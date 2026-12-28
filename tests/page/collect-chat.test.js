@@ -575,7 +575,7 @@ test('goes back for messages the page jumped over, without a false warning', asy
 test('describes where messages are missing', async () => {
   openLongChat({ turns: 12, nearby: 600, change: hideTurn(5, () => true) });
   const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
-  assert.equal(capture.gaps.length, 1);
+  assert.equal(capture.gaps.length, 2);
   assert.match(capture.gaps[0], /note="gap after block 5 of 11, space \d+"/);
 });
 
@@ -728,4 +728,86 @@ test('stops when you open another chat while it reads', async () => {
   const capture = await collectChat(OPTIONS);
   assert.equal(capture.reachedStart, false);
   assert.ok(capture.blocks.length < 100);
+});
+
+const RENAMED_LAYOUT = {
+  ...ANSWER_LAYOUT,
+  questionSelector: '[data-question]',
+  contentSelector: '[data-text]',
+  busySelector: '.spinner',
+  answerIdAttribute: 'data-answer-id',
+};
+
+test('knows a message again when its block gets another name', async () => {
+  // While older messages load, an answer can be there without its question, in a block
+  // with a temporary name.
+  const visits = new Map();
+  const change = (block, turn) => {
+    visits.set(turn, (visits.get(turn) ?? 0) + 1);
+    const isHalf = turn % 5 === 2 && visits.get(turn) < 3;
+    const answer = `<p data-answer data-answer-id="m${turn}">answer ${turn}.</p>`;
+    block.innerHTML = isHalf
+      ? answer
+      : `<div data-question><p data-text>question ${turn}.</p></div>${answer}`;
+    if (isHalf) {
+      block.setAttribute('data-turn-key', `temporary-${turn}`);
+    }
+  };
+  openLongChat({ turns: 14, change });
+  const capture = await collectChat({ ...OPTIONS, layouts: [RENAMED_LAYOUT] });
+  const text = capture.blocks.join('');
+  const numbers = (word) =>
+    [...text.matchAll(new RegExp(`${word} (\\d+)\\.`, 'g'))].map((match) => +match[1]);
+  const all = Array.from({ length: 14 }, (_, turn) => turn);
+  assert.deepEqual(numbers('question'), all);
+  assert.deepEqual(numbers('answer'), all);
+  assert.equal(capture.hasGap, false);
+});
+
+test('reads again after a click stopped the second look', async () => {
+  let isBlocked = true;
+  const change = (block, turn) => {
+    if (turn !== 3 || !isBlocked) {
+      block.insertAdjacentHTML('beforeend', '<p data-answer>the words</p>');
+    }
+  };
+  openLongChat({ turns: 10, change });
+  const options = { ...OPTIONS, pictureLimitMs: 150, layouts: [ANSWER_LAYOUT] };
+  const first = collectChat(options);
+  const { window } = globalThis;
+  const click = setInterval(() => {
+    // The first look is over once the page is back at the newest message.
+    window.dispatchEvent(new window.Event('pointerdown'));
+  }, 450);
+  const stopped = await first;
+  clearInterval(click);
+  assert.equal(answersIn(stopped), 9);
+  isBlocked = false;
+  assert.equal(answersIn(await collectChat(options)), 10);
+});
+
+test('says what it left out when messages are missing', async () => {
+  const change = (block, turn) => {
+    if (turn === 6) {
+      block.checkVisibility = () => false;
+    }
+  };
+  openLongChat({ turns: 12, turnHeight: 400, change });
+  const capture = await collectChat(OPTIONS);
+  assert.equal(capture.hasGap, true);
+  assert.match(
+    capture.gaps.join(''),
+    /note="left out: 1 hidden, 0 with another chat id"/,
+  );
+});
+
+test('reads again instead of showing a result with missing messages twice', async () => {
+  let isHidden = true;
+  openLongChat({ turns: 12, turnHeight: 400, change: hideTurn(6, () => isHidden) });
+  const options = { ...OPTIONS, drawLimitMs: 20 };
+  assert.equal((await collectChat(options)).hasGap, true);
+  isHidden = false;
+  const second = await collectChat(options);
+  assert.equal(second.hasGap, false);
+  assert.equal(second.blocks.length, 12);
 });

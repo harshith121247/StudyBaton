@@ -320,9 +320,9 @@ Add a short entry here at the end of every phase.
   (27 December 2026).
 - **Not yet:** pictures still have to be attached by hand.
 
-### Phase 4: Real study use & polish (in progress)
+### Phase 4: Real study use & polish
 
-- **What was done so far:** StudyBaton reads faster, has its own icon, and has a proper front page on GitHub with pictures.
+- **What was done:** we used StudyBaton in real studying and fixed what broke. It also reads faster, has its own icon, and has a proper front page on GitHub with pictures.
 - **What it can do now:** it reads most chats about 40% faster and shows how many messages it has read so far.
 - **How it works:** before, it paused at every question in case a picture was still loading. Now it walks quickly, like someone flipping through a notebook. If it notices that a picture turned up after it moved on, it goes back and reads slowly.
 - **Also done:** a 47-second demo video, and the manual checklist on test pages. The checklist found that a long file name could be cut to its last few letters. That is fixed.
@@ -330,5 +330,8 @@ Add a short entry here at the end of every phase.
 - **Another real chat found more:** three answers came through empty, because ChatGPT now keeps some answers in a closed-off part of the page that normal copying skips. StudyBaton now reads those parts too.
 - **The same chat came out in the wrong order:** ChatGPT keeps the newest message on the page all the time, and StudyBaton used it to work out where it was. It is like finding your place in a book by a bookmark stuck on the last page. It now only trusts messages that are close by. This also makes reading faster.
 - **A short chat had parts of another chat in it:** when you click another chat, ChatGPT swaps the messages without loading a new page, and the old ones can still be there for a moment. Each answer carries the id of its chat, like a name tag, so StudyBaton now checks the tag before it copies.
+- **Some answers came twice after a refresh:** ChatGPT loads older messages in batches, and a batch can start with an answer whose question is still on its way. That block gets a new name later, like a parcel that is relabelled, so StudyBaton counted it twice. It now looks at the id of the answer, which stays the same.
+- **One exchange was missing after closing and opening the popup:** a normal reading was fine. StudyBaton remembered the unfinished result and showed it again, like handing in the same page with a line missing. Now, if it knows something is missing, it reads the chat once more from the start.
 - **Study sessions:** all five are done. They are recorded in `docs/study-log.md`.
-- **Not yet:** the last three rows of `docs/manual-test.md` on the real sites. After that comes version 1.0.
+- **Released:** version 1.0.0, on 29 December 2026.
+- **Not yet:** pictures and files are not copied, only their names. A real PPT was never tested. If ChatGPT changes its page, StudyBaton may need a fix. AI summaries are Phase 5, which is optional.
