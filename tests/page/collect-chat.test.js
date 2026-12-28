@@ -497,3 +497,35 @@ test('finishes when the words of an answer never appear', async () => {
   assert.equal(capture.reachedStart, true);
   assert.equal(answersIn(capture), 5);
 });
+
+test('reads an answer whose words are in a closed-off part of the page', async () => {
+  const closed = new WeakMap();
+  globalThis.chrome = {
+    dom: { openOrClosedShadowRoot: (element) => closed.get(element) ?? null },
+    runtime: { sendMessage: async () => {} },
+  };
+  const change = (block, turn) => {
+    emptyAnswers(() => Infinity)(block, turn);
+    const part = block.querySelector('[data-drawn-later]');
+    const root = part.attachShadow({ mode: turn % 2 ? 'open' : 'closed' });
+    root.innerHTML = '<style>p { color: red }</style><p>the words</p>';
+    closed.set(part, root);
+  };
+  openLongChat({ turns: 6, change });
+  const capture = await collectChat({ ...OPTIONS, layouts: [DRAWN_LATER_LAYOUT] });
+  delete globalThis.chrome;
+  assert.equal(answersIn(capture), 6);
+  assert.ok(capture.blocks.every((html) => !html.includes('color: red')));
+});
+
+test('notes the size of an answer that stays empty', async () => {
+  openLongChat({ turns: 3, change: emptyAnswers((turn) => (turn === 1 ? Infinity : 0)) });
+  const capture = await collectChat({
+    ...OPTIONS,
+    pictureLimitMs: 100,
+    layouts: [DRAWN_LATER_LAYOUT],
+  });
+  const noted = capture.blocks.filter((html) => html.includes('data-study-baton-note'));
+  assert.equal(noted.length, 1);
+  assert.match(noted[0], /data-study-baton-note="[^"]*height \d+/);
+});

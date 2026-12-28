@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "StudyBaton",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Continue a ChatGPT study chat in Claude.",
   "icons": {
     "16": "icons/icon-16.png",

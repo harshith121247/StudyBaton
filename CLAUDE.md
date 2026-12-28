@@ -327,5 +327,5 @@ Add a short entry here at the end of every phase.
 - **How it works:** before, it paused at every question in case a picture was still loading. Now it walks quickly, like someone flipping through a notebook. If it notices that a picture turned up after it moved on, it goes back and reads slowly.
 - **Also done:** a 47-second demo video, and the manual checklist on test pages. The checklist found that a long file name could be cut to its last few letters. That is fixed.
 - **A real PDF chat found a bug:** ChatGPT's first answer was missing and nothing said so. StudyBaton now waits for answers, goes back for them, and warns you if one is not there.
-- **Another chat showed why:** ChatGPT first puts up an empty box and fills in the words a moment later. StudyBaton now waits until the words are there, so chats like that take longer to read.
+- **Still open:** in one real chat, three answers come through empty. StudyBaton now waits for the words and also looks in closed-off parts of the page. We do not know yet whether that solves it.
 - **Not yet:** two more real study sessions. Three of five are done. They are recorded in `docs/study-log.md`. After that comes version 1.0.

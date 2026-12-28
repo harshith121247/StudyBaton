@@ -145,14 +145,49 @@ export async function collectChat(options) {
     return !layout.answerSelector || block.querySelector(layout.answerSelector) !== null;
   }
 
+  // A page can keep content in a "shadow root", a closed-off part that normal reading
+  // skips. Returns a copy of what is in there, or null.
+  function readShadowRoot(element) {
+    const root =
+      element.shadowRoot ?? globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element);
+    if (!root) {
+      return null;
+    }
+    const content = document.createElement('div');
+    [...root.children].forEach((child) => {
+      const copy = child.cloneNode(true);
+      addShadowRoots(child, copy);
+      content.append(copy);
+    });
+    content.querySelectorAll('svg, script, style').forEach((part) => part.remove());
+    return content;
+  }
+
+  /** Puts everything from shadow roots inside the original into its copy. */
+  function addShadowRoots(original, copy) {
+    const copies = [copy, ...copy.querySelectorAll('*')];
+    [original, ...original.querySelectorAll('*')].forEach((element, i) => {
+      const content = readShadowRoot(element);
+      if (content) {
+        copies[i].append(content);
+      }
+    });
+  }
+
   // ChatGPT can add the box of an answer first and draw the words into it later.
   function emptyAnswers(block) {
     if (!layout.answerSelector) {
       return [];
     }
-    const isEmpty = (element) =>
-      element.textContent.trim() === '' &&
-      element.querySelector('img, canvas, video, iframe') === null;
+    const hasContent = (element) =>
+      element.textContent.trim() !== '' ||
+      element.querySelector('img, canvas, video, iframe') !== null;
+    const hasShadowContent = (element) =>
+      [element, ...element.querySelectorAll('*')].some((part) => {
+        const content = readShadowRoot(part);
+        return content !== null && hasContent(content);
+      });
+    const isEmpty = (element) => !hasContent(element) && !hasShadowContent(element);
     return [...block.querySelectorAll(layout.answerSelector)].filter((answer) => {
       const parts = layout.answerPartSelector
         ? [...answer.querySelectorAll(layout.answerPartSelector)]
@@ -161,7 +196,8 @@ export async function collectChat(options) {
       if (layout.labelSelector) {
         copy.querySelectorAll(layout.labelSelector).forEach((label) => label.remove());
       }
-      return isEmpty(copy) || parts.some(isEmpty);
+      // Copies have no shadow roots, so look for those in the answer itself.
+      return (!hasContent(copy) && !hasShadowContent(answer)) || parts.some(isEmpty);
     });
   }
 
@@ -189,8 +225,41 @@ export async function collectChat(options) {
     return performance.now() - firstSeen.get(key) < 3 * options.drawLimitMs;
   }
 
+  // Adds what normal copying leaves out of an answer. If an answer is empty, notes its
+  // size for the problem report.
+  function copyAnswerParts(block, clone) {
+    if (!layout.answerPartSelector) {
+      return;
+    }
+    const copiedParts = clone.querySelectorAll(layout.answerPartSelector);
+    block.querySelectorAll(layout.answerPartSelector).forEach((part, i) => {
+      if (part.textContent.trim() !== '') {
+        return;
+      }
+      addShadowRoots(part, copiedParts[i]);
+      if (copiedParts[i].textContent.trim() === '') {
+        const { width, height } = part.getBoundingClientRect();
+        const answerHeight = part
+          .closest(layout.answerSelector)
+          ?.getBoundingClientRect().height;
+        copiedParts[i].setAttribute(
+          'data-study-baton-note',
+          [
+            `width ${Math.round(width)}`,
+            `height ${Math.round(height)}`,
+            `answer height ${Math.round(answerHeight ?? 0)}`,
+            `shadow root ${readShadowRoot(part) ? 'yes' : 'no'}`,
+            `parts ${part.querySelectorAll('*').length}`,
+            `page ${document.visibilityState}`,
+          ].join(', '),
+        );
+      }
+    });
+  }
+
   function copyBlock(id, block) {
     const clone = block.cloneNode(true);
+    copyAnswerParts(block, clone);
     questionsIn(clone).forEach((question) => {
       if (question.querySelector(layout.busySelector)) {
         question.setAttribute('data-still-loading', '');

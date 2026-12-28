@@ -7,6 +7,9 @@ const MAX_LENGTH = 4000;
 // These say how the page is built and never hold a person's words.
 const SAFE_ATTRIBUTES = ['class', 'role', 'type', 'dir', 'aria-hidden', 'hidden'];
 
+/** Sizes that collect-chat.js adds to an empty answer. It holds no words from the chat. */
+const OUR_NOTE = 'data-study-baton-note';
+
 /**
  * @param {Element[]} elements
  * @returns {string} empty when there is nothing to report
@@ -24,6 +27,9 @@ function describe(element) {
 
 function hideWords(element) {
   for (const { name, value } of [...element.attributes]) {
+    if (name === OUR_NOTE) {
+      continue;
+    }
     const shown = SAFE_ATTRIBUTES.includes(name) ? value : mask(value);
     element.setAttribute(name, shown.slice(0, 40));
   }

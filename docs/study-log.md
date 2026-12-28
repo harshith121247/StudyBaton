@@ -18,15 +18,15 @@ Try to include a chat with a PPT or PDF attached, a short chat, and one with cod
 
 ## Problems found and fixed
 
-| Found       | Problem                                                        | Cause                                                          | Fix                                                          |
-| ----------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------ |
-| 26 Dec 2026 | 15 of 68 messages could not be read                            | Screenshots load later than text                               | Wait for a picture while its question is on screen           |
-| 26 Dec 2026 | A second reading found 64 messages instead of 68               | Moving to show one question pushed its neighbours off the page | Copy before moving, and notice empty space between messages  |
-| 26 Dec 2026 | 6 questions about a quoted part of the chat were unreadable    | ChatGPT stores quoted replies in a different place             | Read words from anywhere inside the question                 |
-| 26 Dec 2026 | A warning said messages may be missing when none were          | The warning looked at the page before late messages were drawn | Copy once more before deciding                               |
-| 27 Dec 2026 | Claude was not filled in if its page changed at that moment    | The second try was skipped                                     | Always check again after a page change                       |
-| 27 Dec 2026 | Reading was slow                                               | A fixed wait at every question                                 | Start quickly and slow down only when a picture arrives late |
-| 27 Dec 2026 | A long file name was reported as only its end, "tems.pptx"     | The name was split into pieces on a test page                  | Join the pieces, and report names shown without an ending    |
-| 27 Dec 2026 | The first answer in a PDF chat was missing, with no warning    | Only the question was checked, not its answer                  | Wait and go back for answers, and warn if there is none      |
-| 27 Dec 2026 | File names and ":codex-annotation" were mixed into the answers | ChatGPT adds source labels below its text                      | Leave those labels out                                       |
-| 27 Dec 2026 | 3 answers could not be read and 1 was not found                | ChatGPT adds an empty box first and draws the words later      | Wait until an answer has words                               |
+| Found       | Problem                                                        | Cause                                                          | Fix                                                                  |
+| ----------- | -------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 26 Dec 2026 | 15 of 68 messages could not be read                            | Screenshots load later than text                               | Wait for a picture while its question is on screen                   |
+| 26 Dec 2026 | A second reading found 64 messages instead of 68               | Moving to show one question pushed its neighbours off the page | Copy before moving, and notice empty space between messages          |
+| 26 Dec 2026 | 6 questions about a quoted part of the chat were unreadable    | ChatGPT stores quoted replies in a different place             | Read words from anywhere inside the question                         |
+| 26 Dec 2026 | A warning said messages may be missing when none were          | The warning looked at the page before late messages were drawn | Copy once more before deciding                                       |
+| 27 Dec 2026 | Claude was not filled in if its page changed at that moment    | The second try was skipped                                     | Always check again after a page change                               |
+| 27 Dec 2026 | Reading was slow                                               | A fixed wait at every question                                 | Start quickly and slow down only when a picture arrives late         |
+| 27 Dec 2026 | A long file name was reported as only its end, "tems.pptx"     | The name was split into pieces on a test page                  | Join the pieces, and report names shown without an ending            |
+| 27 Dec 2026 | The first answer in a PDF chat was missing, with no warning    | Only the question was checked, not its answer                  | Wait and go back for answers, and warn if there is none              |
+| 27 Dec 2026 | File names and ":codex-annotation" were mixed into the answers | ChatGPT adds source labels below its text                      | Leave those labels out                                               |
+| 27 Dec 2026 | 3 answers could not be read and 1 was not found                | Not known yet. The answer boxes are empty even after 6 seconds | 0.5.3 waits longer. 0.5.4 also reads closed-off parts. Not confirmed |
