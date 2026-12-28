@@ -28,6 +28,7 @@ export const LAYOUTS = [
     answerPartSelector: '[data-dil-response]',
     labelSelector: '[data-conversation-role]',
     chatIdAttribute: 'data-response-annotation-conversation',
+    answerIdAttribute: 'data-response-annotation-target',
     contentSelector: 'img, canvas, video, [data-user-message-bubble]',
     busySelector: [
       '[role="progressbar"], [aria-busy="true"]',

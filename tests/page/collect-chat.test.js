@@ -729,3 +729,59 @@ test('stops when you open another chat while it reads', async () => {
   assert.equal(capture.reachedStart, false);
   assert.ok(capture.blocks.length < 100);
 });
+
+const RENAMED_LAYOUT = {
+  ...ANSWER_LAYOUT,
+  questionSelector: '[data-question]',
+  contentSelector: '[data-text]',
+  busySelector: '.spinner',
+  answerIdAttribute: 'data-answer-id',
+};
+
+test('knows a message again when its block gets another name', async () => {
+  // While older messages load, an answer can be there without its question, in a block
+  // with a temporary name.
+  const visits = new Map();
+  const change = (block, turn) => {
+    visits.set(turn, (visits.get(turn) ?? 0) + 1);
+    const isHalf = turn % 5 === 2 && visits.get(turn) < 3;
+    const answer = `<p data-answer data-answer-id="m${turn}">answer ${turn}.</p>`;
+    block.innerHTML = isHalf
+      ? answer
+      : `<div data-question><p data-text>question ${turn}.</p></div>${answer}`;
+    if (isHalf) {
+      block.setAttribute('data-turn-key', `temporary-${turn}`);
+    }
+  };
+  openLongChat({ turns: 14, change });
+  const capture = await collectChat({ ...OPTIONS, layouts: [RENAMED_LAYOUT] });
+  const text = capture.blocks.join('');
+  const numbers = (word) =>
+    [...text.matchAll(new RegExp(`${word} (\\d+)\\.`, 'g'))].map((match) => +match[1]);
+  const all = Array.from({ length: 14 }, (_, turn) => turn);
+  assert.deepEqual(numbers('question'), all);
+  assert.deepEqual(numbers('answer'), all);
+  assert.equal(capture.hasGap, false);
+});
+
+test('reads again after a click stopped the second look', async () => {
+  let isBlocked = true;
+  const change = (block, turn) => {
+    if (turn !== 3 || !isBlocked) {
+      block.insertAdjacentHTML('beforeend', '<p data-answer>the words</p>');
+    }
+  };
+  openLongChat({ turns: 10, change });
+  const options = { ...OPTIONS, pictureLimitMs: 150, layouts: [ANSWER_LAYOUT] };
+  const first = collectChat(options);
+  const { window } = globalThis;
+  const click = setInterval(() => {
+    // The first look is over once the page is back at the newest message.
+    window.dispatchEvent(new window.Event('pointerdown'));
+  }, 450);
+  const stopped = await first;
+  clearInterval(click);
+  assert.equal(answersIn(stopped), 9);
+  isBlocked = false;
+  assert.equal(answersIn(await collectChat(options)), 10);
+});
