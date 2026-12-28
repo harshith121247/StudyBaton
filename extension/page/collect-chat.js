@@ -82,7 +82,10 @@ export async function collectChat(options) {
       ? await Promise.race([earlierRun.finished, wait(options.timeLimitMs)])
       : null;
     const isUsable =
-      capture?.reachedStart && !capture.wasInterrupted && capture.blocks.length > 0;
+      capture?.reachedStart &&
+      !capture.wasInterrupted &&
+      !capture.hasGap &&
+      capture.blocks.length > 0;
     if (isUsable && earlierRun.isUpToDate()) {
       return capture;
     }
@@ -155,6 +158,16 @@ export async function collectChat(options) {
   let hasSeenThisChat = false;
   const isOtherChat = (chatId) =>
     hasSeenThisChat && Boolean(chatId) && !isThisChat(chatId);
+  /** Names of blocks that we did not copy, for the problem report. */
+  const leftOut = { hidden: new Set(), otherChat: new Set() };
+
+  function belongsToOtherChat(block) {
+    const isOther = isOtherChat(chatIdOf(block));
+    if (isOther) {
+      leftOut.otherChat.add(block.getAttribute(layout.idAttribute));
+    }
+    return isOther;
+  }
 
   function showsOnlyOtherChat() {
     const chatIds = findShown(layout).map(chatIdOf).filter(Boolean);
@@ -228,9 +241,10 @@ export async function collectChat(options) {
       mustStop = true;
     }
     const shown = findShown(layout);
+    noteHidden();
     hasSeenThisChat ||= shown.some((block) => isThisChat(chatIdOf(block)));
     const blocks = shown
-      .filter((block) => !isOtherChat(chatIdOf(block)))
+      .filter((block) => !belongsToOtherChat(block))
       .filter((block) => !block.parentElement?.closest(layout.selector))
       .map((block) => ({
         id: nameOf(block),
@@ -613,6 +627,24 @@ export async function collectChat(options) {
     }, options.pictureLimitMs ?? 1000);
   }
 
+  function noteHidden() {
+    document.querySelectorAll(layout.selector).forEach((block) => {
+      if (!isShown(block)) {
+        leftOut.hidden.add(block.getAttribute(layout.idAttribute));
+      }
+    });
+  }
+
+  // Our own note for the problem report. It holds only counts.
+  function describeLeftOut() {
+    const count = (names) =>
+      [...names].filter((name) => !copies.has(firstNames.get(name) ?? name)).length;
+    const hidden = count(leftOut.hidden);
+    const otherChat = count(leftOut.otherChat);
+    const note = `left out: ${hidden} hidden, ${otherChat} with another chat id`;
+    return `<div data-study-baton-note="${note}"></div>`;
+  }
+
   function createCapture(reachedStart) {
     // Something of the chat you had open before may have been copied at the very start.
     order = order.filter((id) => !isOtherChat(copies.get(id).chatId));
@@ -624,6 +656,7 @@ export async function collectChat(options) {
       hasGap: hasBlockWithoutId || hasOpenSpace(),
       gaps: [
         ...openPairs().map(describeGap),
+        ...(hasOpenSpace() ? [describeLeftOut()] : []),
         ...(hasBlockWithoutId
           ? ['<div data-study-baton-note="gap, block without its own id"></div>']
           : []),
@@ -882,6 +915,25 @@ export async function collectChat(options) {
     }
   }
 
+  // The page can let go of older messages after we have read them. Then they have to load
+  // again before a second look can start at the first one.
+  async function goToOldestMessage() {
+    const isThere = () => visibleBlocks()[0]?.id === order[0];
+    for (let tries = 0; tries < 50 && !mustStop; tries += 1) {
+      const heightBefore = scroller.scrollHeight;
+      scrollTo(-scroller.scrollHeight);
+      await waitUntilDrawn();
+      const hasChanged = () => scroller.scrollHeight !== heightBefore;
+      await waitUntil(
+        () => isThere() || hasChanged() || mustStop,
+        options.olderMessagesWaitMs,
+      );
+      if (isThere() || !hasChanged()) {
+        return;
+      }
+    }
+  }
+
   // Slow pictures and messages are usually ready the second time they come into view.
   async function goThroughAgain() {
     let stalls = 0;
@@ -1051,8 +1103,7 @@ export async function collectChat(options) {
             break;
           }
           unreadBefore = countUnread();
-          scrollTo(-scroller.scrollHeight);
-          await waitUntilDrawn();
+          await goToOldestMessage();
           await goThroughAgain();
         }
       }

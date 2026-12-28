@@ -21,6 +21,10 @@ const STATUS = {
     title: 'Reading your chat…',
     help: 'The page will scroll by itself. Long chats can take a minute or more. If this window closes, click the icon again to see the result.',
   },
+  readingAgain: {
+    title: 'Reading once more…',
+    help: 'Some messages were missed the first time.',
+  },
   chatgpt: {
     title: 'No chat open yet',
     help: 'You are on ChatGPT. Open the chat you want to continue.',
@@ -53,6 +57,21 @@ function showStatus({ title, help }) {
 }
 
 async function readChat(tabId, readAgain) {
+  let result = await runInPage(tabId, readAgain);
+  // The page can change while we read, for example when this window is closed and opened
+  // again. If that made us miss messages, a fresh start usually finds them.
+  if (result.hasGap && result.reachedStart) {
+    showStatus(STATUS.readingAgain);
+    const second = await runInPage(tabId, true);
+    const isBetter = !second.hasGap || second.blocks.length > result.blocks.length;
+    result = second.reachedStart && isBetter ? second : result;
+  }
+
+  const parser = new DOMParser();
+  return parseChat(result, (html) => parser.parseFromString(html, 'text/html'));
+}
+
+async function runInPage(tabId, readAgain) {
   // Chrome runs collectChat inside the ChatGPT page and hands back what it returns.
   const [{ result }] = await chrome.scripting.executeScript({
     target: { tabId },
@@ -62,9 +81,7 @@ async function readChat(tabId, readAgain) {
   if (!result) {
     throw new Error('The page returned nothing');
   }
-
-  const parser = new DOMParser();
-  return parseChat(result, (html) => parser.parseFromString(html, 'text/html'));
+  return result;
 }
 
 function showConversation(conversation) {

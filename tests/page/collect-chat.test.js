@@ -575,7 +575,7 @@ test('goes back for messages the page jumped over, without a false warning', asy
 test('describes where messages are missing', async () => {
   openLongChat({ turns: 12, nearby: 600, change: hideTurn(5, () => true) });
   const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
-  assert.equal(capture.gaps.length, 1);
+  assert.equal(capture.gaps.length, 2);
   assert.match(capture.gaps[0], /note="gap after block 5 of 11, space \d+"/);
 });
 
@@ -784,4 +784,30 @@ test('reads again after a click stopped the second look', async () => {
   assert.equal(answersIn(stopped), 9);
   isBlocked = false;
   assert.equal(answersIn(await collectChat(options)), 10);
+});
+
+test('says what it left out when messages are missing', async () => {
+  const change = (block, turn) => {
+    if (turn === 6) {
+      block.checkVisibility = () => false;
+    }
+  };
+  openLongChat({ turns: 12, turnHeight: 400, change });
+  const capture = await collectChat(OPTIONS);
+  assert.equal(capture.hasGap, true);
+  assert.match(
+    capture.gaps.join(''),
+    /note="left out: 1 hidden, 0 with another chat id"/,
+  );
+});
+
+test('reads again instead of showing a result with missing messages twice', async () => {
+  let isHidden = true;
+  openLongChat({ turns: 12, turnHeight: 400, change: hideTurn(6, () => isHidden) });
+  const options = { ...OPTIONS, drawLimitMs: 20 };
+  assert.equal((await collectChat(options)).hasGap, true);
+  isHidden = false;
+  const second = await collectChat(options);
+  assert.equal(second.hasGap, false);
+  assert.equal(second.blocks.length, 12);
 });
