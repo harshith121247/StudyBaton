@@ -144,3 +144,25 @@ test('finds files worth attaching again and counts words', () => {
   assert.deepEqual(recentFiles(chat(messages)), ['a.png', 'b.png']);
   assert.equal(countWords(' two  words\n'), 2);
 });
+
+test('keeps the end of a long old message, where the question often is', () => {
+  const code = Array.from({ length: 120 }, (_, i) => `    value[${i}] = ${i};`).join(
+    '\n',
+  );
+  const text = `suppose this is there\n${code}\nare these both codes same`;
+  const messages = [{ role: 'user', text }, ...longChat(5)];
+  const [question] = compactMessages(messages);
+  assert.ok(question.text.length < 1600);
+  assert.ok(question.text.startsWith('suppose this is there'));
+  assert.ok(question.text.includes('\n[older message shortened]\n'));
+  assert.ok(question.text.endsWith('\nare these both codes same'));
+});
+
+test('does not leave a code block open where a long old message is cut', () => {
+  const code = `\`\`\`c\n${'int number = 1;\n'.repeat(200)}\`\`\``;
+  const messages = [{ role: 'user', text: `look\n${code}\nwhy` }, ...longChat(5)];
+  const [question] = compactMessages(messages);
+  const [before, after] = question.text.split('[older message shortened]');
+  assert.equal(before.match(/```/g).length, 2);
+  assert.equal(after.match(/```/g).length, 2);
+});
