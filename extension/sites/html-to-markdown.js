@@ -56,7 +56,7 @@ function renderBlocks(parent, keepLineBreaks) {
       finishLine();
       blocks.push(...renderBlock(node, keepLineBreaks).filter((text) => text !== ''));
     } else {
-      line += renderInline(node, keepLineBreaks);
+      line = joinInline(line, renderInline(node, keepLineBreaks), node);
     }
   }
   finishLine();
@@ -118,9 +118,21 @@ function renderBlock(element, keepLineBreaks) {
 }
 
 function renderChildren(element, keepLineBreaks) {
-  return [...element.childNodes]
-    .map((child) => renderInline(child, keepLineBreaks))
-    .join('');
+  return [...element.childNodes].reduce(
+    (line, child) => joinInline(line, renderInline(child, keepLineBreaks), child),
+    '',
+  );
+}
+
+/** ChatGPT can split one bold name into several bold pieces. Makes them one again. */
+function joinInline(line, piece, node) {
+  const isBold = (part) => ['strong', 'b'].includes(part?.localName);
+  const isSplitName =
+    isBold(node) &&
+    isBold(node.previousSibling) &&
+    line.endsWith('**') &&
+    piece.startsWith('**');
+  return isSplitName ? line.slice(0, -2) + piece.slice(2) : line + piece;
 }
 
 function renderInline(node, keepLineBreaks) {

@@ -328,3 +328,15 @@ test('describes a gap in the problem report, with its words hidden', () => {
   assert.match(problemReport, /gap, space 320/);
   assert.doesNotMatch(problemReport, /Secret/);
 });
+
+test('joins bold pieces of one name', () => {
+  const chat = readTurns(
+    turn(
+      1,
+      bubble('Explain'),
+      answered(`<p><strong>ADC</strong><strong>_</strong><strong>init()</strong></p>
+        <p><code>**</code><strong>a</strong> <strong>b</strong></p>`),
+    ),
+  );
+  assert.equal(chat.messages[1].text, '**ADC_init()**\n\n`**`**a** **b**');
+});

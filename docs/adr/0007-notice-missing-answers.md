@@ -17,3 +17,5 @@
 **Result.** With 0.5.4, the three answers from that chat were read, so their words were in shadow roots. One question really has no answer on the page.
 
 The same chat still showed "Some messages in the middle of the chat may be missing". That warning used to stay on whenever two views of the page did not overlap, even if the messages in between were read later. From 0.5.5, it appears only if two neighbours in our list were never seen next to each other, or had a large space between them. The reader first goes back to look. The problem report now describes each gap.
+
+**Correction.** The warning was not a false alarm. The messages were in the wrong order. See [ADR 0008](0008-keep-the-order-after-jumps.md).

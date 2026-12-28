@@ -43,6 +43,8 @@ export async function collectChat(options) {
   // The live page had at most 186 pixels between messages or around the chat.
   const LARGEST_NORMAL_SPACE = 250;
   const EXTRA_SPACE = 60;
+  // Two messages further apart than this are not neighbours.
+  const FAR_APART = 1500;
   const startedAt = performance.now();
 
   /** Block id → its copied HTML. A block is one message, or one question + answer. */
@@ -51,6 +53,11 @@ export async function collectChat(options) {
   let order = [];
   let hasBlockWithoutId = false;
   let mustStop = false;
+  /** The part of the page that scrolls. */
+  let scroller = null;
+  /** The messages that were on screen when we last copied. */
+  let lastOnScreen = [];
+  let isGoingUp = true;
   /** Turns true once a picture appears after we thought its question was complete. */
   let hasLatePictures = false;
   /** Two neighbouring block ids → the smallest empty space seen between them. */
@@ -311,7 +318,12 @@ export async function collectChat(options) {
       const above = blocks[i];
       const space = block.top - above.bottom;
       const isNormal = space <= EXTRA_SPACE || belongsTo(above, block);
-      return { pair: `${above.id}\n${block.id}`, space: isNormal ? 0 : space };
+      return {
+        pair: `${above.id}\n${block.id}`,
+        space: isNormal ? 0 : space,
+        top: above.bottom,
+        bottom: block.top,
+      };
     });
   }
 
@@ -348,11 +360,41 @@ export async function collectChat(options) {
     return copy.outerHTML;
   }
 
+  // Messages seen directly next to each other belong together: nothing fits in between.
+  const isTogether = (above, below) =>
+    !isTooLarge(spaces.get(`${above}\n${below}`) ?? Infinity);
+
+  function startOfRun(place) {
+    let start = place;
+    while (start > 0 && isTogether(order[start - 1], order[start])) {
+      start -= 1;
+    }
+    return start;
+  }
+
+  // New messages with no known one close by, because the page jumped. ChatGPT keeps the
+  // newest message on the page even far away from it, so that one does not count. What was
+  // on screen before, and the direction we moved in, tell where they belong.
+  function placeByDirection() {
+    const before = lastOnScreen.filter((id) => order.includes(id));
+    if (before.length === 0 || isGoingUp) {
+      return startOfRun(before.length === 0 ? 0 : order.indexOf(before[0]));
+    }
+    let end = order.indexOf(before.at(-1)) + 1;
+    while (end < order.length && isTogether(order[end - 1], order[end])) {
+      end += 1;
+    }
+    return end;
+  }
+
   function copyVisibleBlocks() {
     const visible = visibleBlocks();
     const ids = visible.map(({ id }) => id);
     visible.forEach(({ id, block }) => copyBlock(id, block));
     measureSpaces(visible).forEach(({ pair, space }) => {
+      if (space > FAR_APART) {
+        return;
+      }
       spaces.set(pair, Math.min(space, spaces.get(pair) ?? Infinity));
       if (space > 0) {
         const i = visible.findIndex(({ id }) => pair.startsWith(`${id}\n`));
@@ -360,21 +402,32 @@ export async function collectChat(options) {
       }
     });
 
+    placeNewBlocks(ids);
+    if (scroller) {
+      lastOnScreen = visible.filter(isInView).map(({ id }) => id);
+    }
+  }
+
+  // Puts every new block next to a neighbour whose place we already know.
+  function placeNewBlocks(ids) {
     const known = new Set(order);
-    if (ids.length === 0 || ids.every((id) => known.has(id))) {
+    const firstKnown = ids.findIndex((id) => known.has(id));
+    if (firstKnown === -1) {
+      order.splice(placeByDirection(), 0, ...ids);
       return;
     }
-
-    const firstShared = ids.findIndex((id) => known.has(id));
-    if (firstShared === -1) {
-      // Nothing links this view to the last one. hasUnlinked() finds out about it.
-      order = [...ids, ...order];
-      return;
+    if (firstKnown > 0) {
+      const above = ids[firstKnown - 1];
+      const below = ids[firstKnown];
+      let place = placeByDirection();
+      if (isTogether(above, below)) {
+        place = order.indexOf(below);
+      } else if (spaces.has(`${above}\n${below}`)) {
+        place = startOfRun(order.indexOf(below));
+      }
+      order.splice(place, 0, ...ids.slice(0, firstKnown));
     }
-
-    // Put each new block next to a neighbour whose place we already know.
-    order.splice(order.indexOf(ids[firstShared]), 0, ...ids.slice(0, firstShared));
-    for (let i = firstShared + 1; i < ids.length; i += 1) {
+    for (let i = firstKnown + 1; i < ids.length; i += 1) {
       if (!known.has(ids[i])) {
         order.splice(order.indexOf(ids[i - 1]) + 1, 0, ids[i]);
       }
@@ -425,6 +478,26 @@ export async function collectChat(options) {
       .catch(() => {});
   }
 
+  // Waits until every message has its words and nothing has changed for a moment.
+  async function waitForShortChat() {
+    let sizeBefore = -1;
+    let sameSince = performance.now();
+    await waitUntil(() => {
+      copyVisibleBlocks();
+      const blocks = visibleBlocks();
+      const size = blocks.reduce(
+        (total, { block }) => total + 1 + block.textContent.length,
+        0,
+      );
+      if (size !== sizeBefore) {
+        sizeBefore = size;
+        sameSince = performance.now();
+      }
+      const isStill = performance.now() - sameSince >= options.renderWaitMs * 12;
+      return mustStop || findScroller() !== null || (isStill && !isIncomplete());
+    }, options.pictureLimitMs ?? 1000);
+  }
+
   const createCapture = (reachedStart) => ({
     title: document.title,
     blocks: order.map((id) => copies.get(id).html),
@@ -439,14 +512,23 @@ export async function collectChat(options) {
   });
 
   copyVisibleBlocks();
-  const scroller = findScroller();
+  scroller = findScroller();
+  if (!scroller) {
+    // A short chat fits on the screen. Its messages may still be loading.
+    await waitForShortChat();
+    scroller = findScroller();
+  }
   if (!scroller) {
     return finish(createCapture(true));
   }
 
   // Some layouts count scrolling from the bottom (0 is the newest message, and older
   // ones are negative). Subtracting always moves towards older messages in both.
-  const scrollTo = (top) => scroller.scrollTo({ top, behavior: 'instant' });
+  const scrollTo = (top) => {
+    // The page can grow while it scrolls, so its position does not tell which way we went.
+    isGoingUp = top < scroller.scrollTop;
+    scroller.scrollTo({ top, behavior: 'instant' });
+  };
   const countsFromBottom = getComputedStyle(scroller).flexDirection === 'column-reverse';
   const distanceFromEnd = scroller.scrollHeight - scroller.scrollTop;
   const originalTop = scroller.scrollTop;
@@ -508,7 +590,7 @@ export async function collectChat(options) {
       topIsFilled &&
       inView.every(({ block }) => block.textContent.trim() !== '') &&
       !measureSpaces(blocks).some(
-        ({ pair, space }) => isTooLarge(space) && isWorthWaitingFor(pair),
+        (gap) => isInView(gap) && isTooLarge(gap.space) && isWorthWaitingFor(gap.pair),
       )
     );
   }
@@ -645,11 +727,40 @@ export async function collectChat(options) {
     }
   }
 
+  // Shows each unread message near the view, one at a time. When one is drawn it grows and
+  // can push the others away, so moving on too soon would miss them.
+  async function visitUnread(visits) {
+    const findUnread = () => {
+      const { viewTop, viewBottom } = viewEdges();
+      const height = scroller.clientHeight;
+      return visibleBlocks().find(
+        ({ id, top, bottom }) =>
+          copies.get(id)?.isFinished === false &&
+          (visits.get(id) ?? 0) < 2 &&
+          top < viewBottom + height &&
+          bottom > viewTop - height,
+      );
+    };
+    let unread = findUnread();
+    while (unread && !mustStop) {
+      visits.set(unread.id, (visits.get(unread.id) ?? 0) + 1);
+      const [answer] = emptyAnswers(unread.block);
+      const { top } = (answer ?? unread.block).getBoundingClientRect();
+      const { viewTop } = viewEdges();
+      scrollTo(scroller.scrollTop + top - viewTop - scroller.clientHeight * 0.4);
+      await waitUntilDrawn();
+      await waitForQuestions('down');
+      copyVisibleBlocks();
+      unread = findUnread();
+    }
+  }
+
   // Slow pictures and messages are usually ready the second time they come into view.
   async function goThroughAgain() {
     let topBefore = null;
     watched = new Map();
     answersWaitedFor = new Map();
+    const visits = new Map();
     while (
       !mustStop &&
       scroller.scrollTop !== topBefore &&
@@ -662,10 +773,33 @@ export async function collectChat(options) {
       await waitUntilDrawn();
       await waitForQuestions('down');
       copyVisibleBlocks();
+      await visitUnread(visits);
     }
   }
 
-  const seesKnownBlock = () => visibleBlocks().some(({ id }) => order.includes(id));
+  // True when only new messages are on screen, with none that we know close by. The newest
+  // message is always on the page, so far away it says nothing about where we are.
+  const hasLostTrack = (known) => {
+    const { viewTop, viewBottom } = viewEdges();
+    const height = scroller.clientHeight;
+    const blocks = visibleBlocks();
+    return (
+      blocks.some(isInView) &&
+      !blocks.some(
+        ({ id, top, bottom }) =>
+          known.includes(id) && top < viewBottom + height && bottom > viewTop - height,
+      )
+    );
+  };
+
+  // The way back to a message we know leads past the end of the lowest new one on screen,
+  // which can be a very long answer.
+  function distanceToNextBlock() {
+    const { viewTop } = viewEdges();
+    const lowest = visibleBlocks().filter(isInView).at(-1);
+    const step = scroller.clientHeight * 0.6;
+    return lowest ? Math.max(step, lowest.bottom - viewTop - step) : step;
+  }
 
   // If the user clicks, types or scrolls, let them have the page back at once.
   let userTookOver = false;
@@ -677,6 +811,23 @@ export async function collectChat(options) {
   userEvents.forEach((name) =>
     window.addEventListener(name, letUserTakeOver, { passive: true }),
   );
+
+  // The page can finish a message and take it away again between two of our looks. So copy
+  // each message we know once more at the moment it is removed.
+  const watcher = new window.MutationObserver((changes) => {
+    changes
+      .flatMap(({ removedNodes }) => [...removedNodes])
+      .filter((node) => node.nodeType === window.Node.ELEMENT_NODE)
+      .flatMap((node) => [node, ...node.querySelectorAll(layout.selector)])
+      .filter((node) => node.matches(layout.selector))
+      .forEach((block) => {
+        const id = block.getAttribute(layout.idAttribute);
+        if (copies.has(id)) {
+          copyBlock(id, block);
+        }
+      });
+  });
+  watcher.observe(scroller, { childList: true, subtree: true });
 
   let reachedStart = false;
   let stuckSteps = 0;
@@ -701,13 +852,15 @@ export async function collectChat(options) {
         break;
       }
 
+      const known = [...order];
       // If the page jumped too far, step back down until we see a message we know.
       for (
         let tries = 0;
-        tries < 4 && !mustStop && blankSteps === 0 && !seesKnownBlock();
+        tries < 8 && !mustStop && blankSteps === 0 && hasLostTrack(known);
         tries += 1
       ) {
-        scrollTo(scroller.scrollTop + scroller.clientHeight * 0.6);
+        copyVisibleBlocks();
+        scrollTo(scroller.scrollTop + distanceToNextBlock());
         await waitUntilDrawn();
       }
       // Copy before waiting too: showing a whole question can move its neighbours away.
@@ -757,15 +910,27 @@ export async function collectChat(options) {
       await waitForQuestions('up');
       copyVisibleBlocks();
       if (order.at(-1) !== newestBefore || isIncomplete()) {
-        scrollTo(-scroller.scrollHeight);
-        await waitUntilDrawn();
-        await goThroughAgain();
+        // Repeat as long as it helps.
+        const countUnread = () =>
+          order.filter((id) => !copies.get(id).isFinished || !copies.get(id).hasAnswer)
+            .length + openPairs().length;
+        let unreadBefore = Infinity;
+        for (let pass = 0; pass < 5 && isIncomplete() && !mustStop; pass += 1) {
+          if (countUnread() >= unreadBefore) {
+            break;
+          }
+          unreadBefore = countUnread();
+          scrollTo(-scroller.scrollHeight);
+          await waitUntilDrawn();
+          await goThroughAgain();
+        }
       }
     }
   } catch (error) {
     finish(null);
     throw error;
   } finally {
+    watcher.disconnect();
     userEvents.forEach((name) => window.removeEventListener(name, letUserTakeOver));
     if (!userTookOver) {
       scrollTo(countsFromBottom ? originalTop : scroller.scrollHeight - distanceFromEnd);
