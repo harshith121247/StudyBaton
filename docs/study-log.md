@@ -12,7 +12,7 @@ Version 1.0 needs five sessions where you did not have to explain anything again
 | 2   | 27 Dec 2026 | Explaining a research paper, PDF attached                       | 0.5.2     | Yes                                                 | In 0.5.1 ChatGPT's first answer was missing, with no warning. Fixed in 0.5.2 |
 | 3   | 27 Dec 2026 | Started signed out of Claude, then signed in                    | Not noted | Yes                                                 | None                                                                         |
 | 4   | 28 Dec 2026 | Register code, tables and maths, 46 messages, very long answers | 0.5.6     | Handoff complete and in order. Not noted for Claude | Empty answers and wrong order, fixed in 0.5.4 and 0.5.6                      |
-| 5   |             |                                                                 |           |                                                     |                                                                              |
+| 5   | 28 Dec 2026 | Short chat, opened from another chat without a refresh          | 0.5.8     | Yes                                                 | Before 0.5.8 it also held the last two exchanges of the other chat           |
 
 Try to include a chat with a PPT or PDF attached, a short chat, and one with code.
 
