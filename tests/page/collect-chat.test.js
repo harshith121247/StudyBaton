@@ -36,6 +36,8 @@ function openLongChat({
   drawDelayMs = 0,
   nearby = 0, // how far outside the view turns are still drawn
   snapsBack = false,
+  keepsNewest = false, // the newest turn is always on the page
+  noticeAbove = 0, // height of the area above the first turn, with a notice in it
   change = () => {},
 }) {
   const { window } = new JSDOM('<title>Long chat</title><div id="scroller"></div>');
@@ -52,15 +54,23 @@ function openLongChat({
   const scroller = document.getElementById('scroller');
   let first = loadedFrom;
   let offset = 0; // distance scrolled from the oldest loaded turn
-  const height = () => (turns - first) * turnHeight;
+  const height = () => noticeAbove + (turns - first) * turnHeight;
   const maxOffset = () => height() - VIEW_HEIGHT;
 
   function draw() {
     scroller.replaceChildren();
+    if (noticeAbove > 0) {
+      const notice = document.createElement('p');
+      notice.textContent = 'What are you working on?';
+      const top = -offset;
+      notice.getBoundingClientRect = () => ({ top, bottom: top + noticeAbove, width: 9 });
+      scroller.append(notice);
+    }
     // Added newest first, to prove the order comes from position and not from the HTML.
     for (let turn = turns - 1; turn >= first; turn -= 1) {
-      const top = (turn - first) * turnHeight - offset;
-      if (top < VIEW_HEIGHT + nearby && top + turnHeight > -nearby) {
+      const top = noticeAbove + (turn - first) * turnHeight - offset;
+      const isPinned = keepsNewest && turn === turns - 1;
+      if (isPinned || (top < VIEW_HEIGHT + nearby && top + turnHeight > -nearby)) {
         const block = document.createElement('div');
         block.setAttribute('data-turn-key', `t${turn}`);
         block.textContent = `turn ${turn}`;
@@ -445,4 +455,206 @@ test('finishes when a question never gets an answer', async () => {
   const capture = await collectChat({ ...OPTIONS, layouts: [ANSWER_LAYOUT] });
   assert.deepEqual(idsOf(capture), allTurns(10));
   assert.equal(capture.reachedStart, true);
+});
+
+const DRAWN_LATER_LAYOUT = {
+  ...ANSWER_LAYOUT,
+  answerPartSelector: '[data-drawn-later]',
+  labelSelector: '[data-label]',
+};
+
+// The answer's box is there from the start, with only its hidden label in it.
+function emptyAnswers(delayFor) {
+  const drawn = new Set();
+  return (block, turn) => {
+    block.insertAdjacentHTML(
+      'beforeend',
+      '<div data-answer><h4 data-label>ChatGPT said:</h4><div data-drawn-later></div></div>',
+    );
+    block.querySelector('[data-answer]').getBoundingClientRect = () => {
+      const { top, bottom } = block.getBoundingClientRect();
+      return { top: top + 100, bottom };
+    };
+    const show = () => {
+      drawn.add(turn);
+      block.querySelector('[data-drawn-later]').innerHTML = '<p>the words</p>';
+    };
+    const delay = delayFor(turn);
+    if (drawn.has(turn)) {
+      show();
+    } else if (delay !== Infinity) {
+      setTimeout(show, delay);
+    }
+  };
+}
+const answersIn = (capture) =>
+  capture.blocks.filter((html) => html.includes('the words')).length;
+
+test('waits for the words of an answer, not only for its empty box', async () => {
+  openLongChat({ turns: 10, change: emptyAnswers((turn) => (turn % 3 === 0 ? 150 : 0)) });
+  const capture = await collectChat({ ...OPTIONS, layouts: [DRAWN_LATER_LAYOUT] });
+  assert.deepEqual(idsOf(capture), allTurns(10));
+  assert.equal(answersIn(capture), 10);
+});
+
+test('finishes when the words of an answer never appear', async () => {
+  openLongChat({ turns: 6, change: emptyAnswers((turn) => (turn === 2 ? Infinity : 0)) });
+  const capture = await collectChat({
+    ...OPTIONS,
+    pictureLimitMs: 200,
+    layouts: [DRAWN_LATER_LAYOUT],
+  });
+  assert.equal(capture.reachedStart, true);
+  assert.equal(answersIn(capture), 5);
+});
+
+test('reads an answer whose words are in a closed-off part of the page', async () => {
+  const closed = new WeakMap();
+  globalThis.chrome = {
+    dom: { openOrClosedShadowRoot: (element) => closed.get(element) ?? null },
+    runtime: { sendMessage: async () => {} },
+  };
+  const change = (block, turn) => {
+    emptyAnswers(() => Infinity)(block, turn);
+    const part = block.querySelector('[data-drawn-later]');
+    const root = part.attachShadow({ mode: turn % 2 ? 'open' : 'closed' });
+    root.innerHTML = '<style>p { color: red }</style><p>the words</p>';
+    closed.set(part, root);
+  };
+  openLongChat({ turns: 6, change });
+  const capture = await collectChat({ ...OPTIONS, layouts: [DRAWN_LATER_LAYOUT] });
+  delete globalThis.chrome;
+  assert.equal(answersIn(capture), 6);
+  assert.ok(capture.blocks.every((html) => !html.includes('color: red')));
+});
+
+test('notes the size of an answer that stays empty', async () => {
+  openLongChat({ turns: 3, change: emptyAnswers((turn) => (turn === 1 ? Infinity : 0)) });
+  const capture = await collectChat({
+    ...OPTIONS,
+    pictureLimitMs: 100,
+    layouts: [DRAWN_LATER_LAYOUT],
+  });
+  const noted = capture.blocks.filter((html) => html.includes('data-study-baton-note'));
+  assert.equal(noted.length, 1);
+  assert.match(noted[0], /data-study-baton-note="[^"]*height \d+/);
+});
+
+// Once, the page jumps far up and ignores the next few scrolls back down.
+function jumpOnce(scroller) {
+  const realScrollTo = scroller.scrollTo;
+  let before = Infinity;
+  let ignored = 0;
+  let hasJumped = false;
+  scroller.scrollTo = ({ top }) => {
+    if (!hasJumped && top < before && top > 1500 && top < 2600) {
+      hasJumped = true;
+      ignored = 4;
+      realScrollTo({ top: top - 1400 });
+      return;
+    }
+    if (ignored > 0 && top > scroller.scrollTop) {
+      ignored -= 1;
+      return;
+    }
+    before = top;
+    realScrollTo({ top });
+  };
+}
+
+test('goes back for messages the page jumped over, without a false warning', async () => {
+  const scroller = openLongChat({ turns: 20 });
+  jumpOnce(scroller);
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 30 });
+  assert.deepEqual(idsOf(capture), allTurns(20));
+  assert.equal(capture.hasGap, false);
+});
+
+test('describes where messages are missing', async () => {
+  openLongChat({ turns: 12, nearby: 600, change: hideTurn(5, () => true) });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
+  assert.equal(capture.gaps.length, 1);
+  assert.match(capture.gaps[0], /note="gap after block 5 of 11, space \d+"/);
+});
+
+test('keeps the order when the page jumps while the newest message stays on it', async () => {
+  const scroller = openLongChat({ turns: 20, keepsNewest: true });
+  jumpOnce(scroller);
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 30 });
+  assert.deepEqual(idsOf(capture), allTurns(20));
+  assert.equal(capture.hasGap, false);
+});
+
+test('keeps the order around missing messages while the newest stays on the page', async () => {
+  openLongChat({
+    turns: 16,
+    nearby: 600,
+    keepsNewest: true,
+    change: hideTurn(9, () => true),
+  });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
+  assert.deepEqual(
+    idsOf(capture),
+    allTurns(16).filter((id) => id !== 't9'),
+  );
+  assert.equal(capture.hasGap, true);
+});
+
+test('copies an answer that is finished and removed at the same moment', async () => {
+  const change = (block, turn) => {
+    emptyAnswers((number) => (number === 4 ? Infinity : 0))(block, turn);
+    if (turn === 4) {
+      setTimeout(() => {
+        block.querySelector('[data-drawn-later]').innerHTML = '<p>the words</p>';
+        block.remove();
+      }, 40);
+    }
+  };
+  openLongChat({ turns: 10, change });
+  const capture = await collectChat({
+    ...OPTIONS,
+    pictureLimitMs: 100,
+    drawLimitMs: 60,
+    layouts: [DRAWN_LATER_LAYOUT],
+  });
+  assert.equal(answersIn(capture), 10);
+});
+
+test('finishes when there is a tall area with a notice above the first message', async () => {
+  openLongChat({ turns: 8, nearby: 5000, noticeAbove: 2000 });
+  const started = performance.now();
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 20 });
+  assert.deepEqual(idsOf(capture), allTurns(8));
+  assert.equal(capture.reachedStart, true);
+  assert.ok(performance.now() - started < 3000);
+});
+
+test('waits for a short chat that is still loading', async () => {
+  const { document } = Object.assign(globalThis, {
+    window: new JSDOM('<title>Short</title><main></main>').window,
+  }).window;
+  Object.assign(globalThis, {
+    document,
+    getComputedStyle: () => ({ overflowY: 'visible', flexDirection: 'row' }),
+  });
+  const add = (turn) => {
+    const block = document.createElement('div');
+    block.setAttribute('data-turn-key', `t${turn}`);
+    block.innerHTML = `question ${turn}<div data-answer><p data-drawn-later></p></div>`;
+    const top = turn * 100;
+    block.getBoundingClientRect = () => ({ top, bottom: top + 100, left: 0 });
+    document.querySelector('main').prepend(block);
+    setTimeout(() => {
+      block.querySelector('[data-drawn-later]').textContent = 'the words';
+    }, 80);
+  };
+  add(1);
+  setTimeout(() => add(0), 40);
+  const capture = await collectChat({
+    ...OPTIONS,
+    renderWaitMs: 10,
+    layouts: [DRAWN_LATER_LAYOUT],
+  });
+  assert.deepEqual(idsOf(capture), ['t0', 't1']);
+  assert.equal(answersIn(capture), 2);
 });

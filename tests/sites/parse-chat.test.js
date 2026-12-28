@@ -313,3 +313,30 @@ test('leaves out source labels and stray marks, but keeps real file names', () =
     'It is a dataset.\n\nOpen paper.pdf first.\n\nother.pdf',
   );
 });
+
+test('describes a gap in the problem report, with its words hidden', () => {
+  const { problemReport } = parseChat(
+    {
+      title: 'Test',
+      blocks: [turn(1, bubble('Hi'), answered('<p>Hello</p>'))],
+      reachedStart: true,
+      hasGap: true,
+      gaps: ['<div data-study-baton-note="gap, space 320"><p>Secret words</p></div>'],
+    },
+    parseHtml,
+  );
+  assert.match(problemReport, /gap, space 320/);
+  assert.doesNotMatch(problemReport, /Secret/);
+});
+
+test('joins bold pieces of one name', () => {
+  const chat = readTurns(
+    turn(
+      1,
+      bubble('Explain'),
+      answered(`<p><strong>ADC</strong><strong>_</strong><strong>init()</strong></p>
+        <p><code>**</code><strong>a</strong> <strong>b</strong></p>`),
+    ),
+  );
+  assert.equal(chat.messages[1].text, '**ADC_init()**\n\n`**`**a** **b**');
+});

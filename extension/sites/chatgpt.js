@@ -25,6 +25,8 @@ export const LAYOUTS = [
     loadsWhileScrolling: true,
     questionSelector: '[data-transcript-key^="user-message-"]',
     answerSelector: '[data-turn-response="answer"]',
+    answerPartSelector: '[data-dil-response]',
+    labelSelector: '[data-conversation-role]',
     contentSelector: 'img, canvas, video, [data-user-message-bubble]',
     busySelector: [
       '[role="progressbar"], [aria-busy="true"]',
@@ -111,7 +113,7 @@ export function getPageType(address) {
 /**
  * Turns the copied page blocks into a Conversation.
  *
- * @param {{ title: string, blocks: string[], reachedStart: boolean, hasGap: boolean }} capture
+ * @param {{ title: string, blocks: string[], reachedStart: boolean, hasGap: boolean, gaps?: string[] }} capture
  * @param {(html: string) => Document} parseHtml
  * @returns {import('../core/conversation.js').Conversation}
  */
@@ -142,7 +144,7 @@ export function parseChat(capture, parseHtml) {
     ) {
       messages.push({ role: 'assistant', text: '[No answer was found here]' });
       unanswered += 1;
-      problems.push(blockBefore);
+      problems.push(withoutQuestion(blockBefore));
     }
     blockBefore = page.body;
 
@@ -209,7 +211,11 @@ export function parseChat(capture, parseHtml) {
     ),
     attachments: [...attachments],
     warnings: listWarnings(capture, unreadable.length, notLoaded, unanswered),
-    problemReport: describeProblems([...unreadable, ...problems]),
+    problemReport: describeProblems([
+      ...(capture.gaps ?? []).map((gap) => parseHtml(gap).body.firstElementChild),
+      ...unreadable,
+      ...problems,
+    ]),
   };
 }
 
@@ -217,6 +223,13 @@ function findMessages(document) {
   return [...document.querySelectorAll(MESSAGE_SELECTOR)].filter(
     (element) => !element.parentElement?.closest(MESSAGE_SELECTOR),
   );
+}
+
+/** The rest of the block shows best where its answer might be. */
+function withoutQuestion(block) {
+  const copy = block.cloneNode(true);
+  copy.querySelectorAll(MESSAGE_SELECTOR).forEach((message) => message.replaceChildren());
+  return copy;
 }
 
 /** Reads whatever is in a block besides the messages we recognise. */

@@ -327,4 +327,6 @@ Add a short entry here at the end of every phase.
 - **How it works:** before, it paused at every question in case a picture was still loading. Now it walks quickly, like someone flipping through a notebook. If it notices that a picture turned up after it moved on, it goes back and reads slowly.
 - **Also done:** a 47-second demo video, and the manual checklist on test pages. The checklist found that a long file name could be cut to its last few letters. That is fixed.
 - **A real PDF chat found a bug:** ChatGPT's first answer was missing and nothing said so. StudyBaton now waits for answers, goes back for them, and warns you if one is not there.
-- **Not yet:** two more real study sessions. Three of five are done. They are recorded in `docs/study-log.md`. After that comes version 1.0.
+- **Another real chat found more:** three answers came through empty, because ChatGPT now keeps some answers in a closed-off part of the page that normal copying skips. StudyBaton now reads those parts too.
+- **The same chat came out in the wrong order:** ChatGPT keeps the newest message on the page all the time, and StudyBaton used it to work out where it was. It is like finding your place in a book by a bookmark stuck on the last page. It now only trusts messages that are close by. This also makes reading faster.
+- **Not yet:** one more real study session, a short chat. Four of five are done. They are recorded in `docs/study-log.md`. After that comes version 1.0.
