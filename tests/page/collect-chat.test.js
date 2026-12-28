@@ -529,3 +529,43 @@ test('notes the size of an answer that stays empty', async () => {
   assert.equal(noted.length, 1);
   assert.match(noted[0], /data-study-baton-note="[^"]*height \d+/);
 });
+
+// Once, the page jumps far up and ignores the next few scrolls back down.
+function jumpOnce(scroller, { forever = false } = {}) {
+  const realScrollTo = scroller.scrollTo;
+  let before = Infinity;
+  let ignored = 0;
+  let hasJumped = false;
+  scroller.scrollTo = ({ top }) => {
+    if (!hasJumped && top < before && top > 1500 && top < 2600) {
+      hasJumped = true;
+      ignored = 4;
+      realScrollTo({ top: top - 1400 });
+      return;
+    }
+    if (ignored > 0 && top > scroller.scrollTop) {
+      ignored -= 1;
+      return;
+    }
+    before = top;
+    const isSkippedPart = forever && hasJumped && top > scroller.scrollTop;
+    realScrollTo({ top: isSkippedPart ? scroller.scrollHeight : top });
+  };
+}
+
+test('goes back for messages the page jumped over, without a false warning', async () => {
+  const scroller = openLongChat({ turns: 20 });
+  jumpOnce(scroller);
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 30 });
+  assert.deepEqual(idsOf(capture), allTurns(20));
+  assert.equal(capture.hasGap, false);
+});
+
+test('warns about messages the page jumped over and never shows', async () => {
+  const scroller = openLongChat({ turns: 20 });
+  jumpOnce(scroller, { forever: true });
+  const capture = await collectChat({ ...OPTIONS, drawLimitMs: 30 });
+  assert.ok(capture.blocks.length < 20);
+  assert.equal(capture.hasGap, true);
+  assert.match(capture.gaps[0], /data-study-baton-note="gap/);
+});

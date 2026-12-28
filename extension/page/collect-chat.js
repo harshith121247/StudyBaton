@@ -34,7 +34,8 @@
  *   title: string,
  *   blocks: string[],
  *   reachedStart: boolean,
- *   hasGap: boolean
+ *   hasGap: boolean,
+ *   gaps: string[]
  * }>}
  */
 export async function collectChat(options) {
@@ -48,12 +49,14 @@ export async function collectChat(options) {
   const copies = new Map();
   /** Block ids, oldest first. */
   let order = [];
-  let hasGap = false;
+  let hasBlockWithoutId = false;
   let mustStop = false;
   /** Turns true once a picture appears after we thought its question was complete. */
   let hasLatePictures = false;
   /** Two neighbouring block ids → the smallest empty space seen between them. */
   const spaces = new Map();
+  /** Two neighbouring block ids → the HTML of whatever fills the space between them. */
+  const fillings = new Map();
 
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -110,7 +113,13 @@ export async function collectChat(options) {
   await waitUntil(findLayout, options.drawLimitMs);
   const layout = findLayout();
   if (!layout) {
-    return finish({ title: document.title, blocks: [], reachedStart: true, hasGap });
+    return finish({
+      title: document.title,
+      blocks: [],
+      reachedStart: true,
+      hasGap: false,
+      gaps: [],
+    });
   }
 
   // The blocks on the page right now, from top to bottom as you see them.
@@ -126,7 +135,7 @@ export async function collectChat(options) {
     // Without its own id, a block cannot be told apart from the others.
     const usable = blocks.filter(({ id }) => id);
     if (new Set(usable.map(({ id }) => id)).size !== blocks.length) {
-      hasGap = true;
+      hasBlockWithoutId = true;
     }
     return usable.sort((a, b) => a.top - b.top);
   }
@@ -323,12 +332,32 @@ export async function collectChat(options) {
     return Boolean(element && box.contains(element) && !box.contains(below.block));
   }
 
+  // For the problem report: what is there, if it is not a message we know?
+  function readBetween(above, below) {
+    const x = above.block.getBoundingClientRect().left + 20;
+    let element = document.elementFromPoint?.(x, (above.bottom + below.top) / 2);
+    const isOutside = (part) => part.contains(above.block) || part.contains(below.block);
+    if (!element || isOutside(element)) {
+      return '';
+    }
+    while (element.parentElement && !isOutside(element.parentElement)) {
+      element = element.parentElement;
+    }
+    const copy = element.cloneNode(true);
+    copy.querySelectorAll('svg, script, style').forEach((part) => part.remove());
+    return copy.outerHTML;
+  }
+
   function copyVisibleBlocks() {
     const visible = visibleBlocks();
     const ids = visible.map(({ id }) => id);
     visible.forEach(({ id, block }) => copyBlock(id, block));
     measureSpaces(visible).forEach(({ pair, space }) => {
       spaces.set(pair, Math.min(space, spaces.get(pair) ?? Infinity));
+      if (space > 0) {
+        const i = visible.findIndex(({ id }) => pair.startsWith(`${id}\n`));
+        fillings.set(pair, readBetween(visible[i], visible[i + 1]));
+      }
     });
 
     const known = new Set(order);
@@ -338,8 +367,7 @@ export async function collectChat(options) {
 
     const firstShared = ids.findIndex((id) => known.has(id));
     if (firstShared === -1) {
-      // Nothing links this view to the last one, so something may be missing.
-      hasGap = hasGap || order.length > 0;
+      // Nothing links this view to the last one. hasUnlinked() finds out about it.
       order = [...ids, ...order];
       return;
     }
@@ -367,9 +395,22 @@ export async function collectChat(options) {
     return page?.scrollHeight > page?.clientHeight + 1 ? page : null;
   }
 
-  // A space matters only while the two messages around it are still neighbours.
-  const hasOpenSpace = () =>
-    order.slice(1).some((id, i) => isTooLarge(spaces.get(`${order[i]}\n${id}`) ?? 0));
+  // Two neighbours in our list must have been seen next to each other on the page, without
+  // a large space between them. Otherwise something may be missing there.
+  const openPairs = () =>
+    order
+      .slice(1)
+      .map((id, i) => `${order[i]}\n${id}`)
+      .filter((pair) => isTooLarge(spaces.get(pair) ?? Infinity));
+  const hasOpenSpace = () => openPairs().length > 0;
+
+  // Our own note, plus the HTML in between. The problem report hides the words.
+  function describeGap(pair) {
+    const space = spaces.has(pair) ? `space ${Math.round(spaces.get(pair))}` : 'not seen';
+    const position = order.indexOf(pair.split('\n')[0]) + 1;
+    const note = `gap after block ${position} of ${order.length}, ${space}`;
+    return `<div data-study-baton-note="${note}">${fillings.get(pair) ?? ''}</div>`;
+  }
   const hasUnfinished = () => order.some((id) => !copies.get(id).isFinished);
   // The newest question may have no answer, because the limit was reached.
   const hasMissingAnswer = () =>
@@ -388,7 +429,13 @@ export async function collectChat(options) {
     title: document.title,
     blocks: order.map((id) => copies.get(id).html),
     reachedStart,
-    hasGap: hasGap || hasOpenSpace(),
+    hasGap: hasBlockWithoutId || hasOpenSpace(),
+    gaps: [
+      ...openPairs().map(describeGap),
+      ...(hasBlockWithoutId
+        ? ['<div data-study-baton-note="gap, block without its own id"></div>']
+        : []),
+    ],
   });
 
   copyVisibleBlocks();

@@ -113,7 +113,7 @@ export function getPageType(address) {
 /**
  * Turns the copied page blocks into a Conversation.
  *
- * @param {{ title: string, blocks: string[], reachedStart: boolean, hasGap: boolean }} capture
+ * @param {{ title: string, blocks: string[], reachedStart: boolean, hasGap: boolean, gaps?: string[] }} capture
  * @param {(html: string) => Document} parseHtml
  * @returns {import('../core/conversation.js').Conversation}
  */
@@ -211,7 +211,11 @@ export function parseChat(capture, parseHtml) {
     ),
     attachments: [...attachments],
     warnings: listWarnings(capture, unreadable.length, notLoaded, unanswered),
-    problemReport: describeProblems([...unreadable, ...problems]),
+    problemReport: describeProblems([
+      ...(capture.gaps ?? []).map((gap) => parseHtml(gap).body.firstElementChild),
+      ...unreadable,
+      ...problems,
+    ]),
   };
 }
 
