@@ -40,7 +40,9 @@ function openLongChat({
   noticeAbove = 0, // height of the area above the first turn, with a notice in it
   change = () => {},
 }) {
-  const { window } = new JSDOM('<title>Long chat</title><div id="scroller"></div>');
+  const { window } = new JSDOM('<title>Long chat</title><div id="scroller"></div>', {
+    url: 'https://chat.example/c/long',
+  });
   const { document } = window;
   Object.assign(globalThis, {
     document,
@@ -657,4 +659,73 @@ test('waits for a short chat that is still loading', async () => {
   });
   assert.deepEqual(idsOf(capture), ['t0', 't1']);
   assert.equal(answersIn(capture), 2);
+});
+
+const CHAT_LAYOUT = { ...OPTIONS.layouts[0], chatIdAttribute: 'data-chat' };
+
+// A page at /c/new-chat. `show` replaces its messages, like ChatGPT does when you click
+// another chat.
+function openShortChats() {
+  const { window } = new JSDOM('<title>New</title><main></main>', {
+    url: 'https://chat.example/c/new-chat',
+  });
+  const { document } = window;
+  Object.assign(globalThis, {
+    document,
+    window,
+    getComputedStyle: () => ({ overflowY: 'visible', flexDirection: 'row' }),
+  });
+  const show = (...chats) => {
+    const blocks = chats.flatMap(({ chat, isHidden = false }) =>
+      [0, 1].map((turn) => {
+        const block = document.createElement('div');
+        block.setAttribute('data-turn-key', `${chat}-${turn}`);
+        block.innerHTML = `question<p data-chat="${chat}">answer in ${chat}</p>`;
+        block.checkVisibility = () => !isHidden;
+        const top = isHidden ? 0 : turn * 100;
+        block.getBoundingClientRect = () => ({ top, bottom: top + 100, left: 0 });
+        return block;
+      }),
+    );
+    document.querySelector('main').replaceChildren(...blocks);
+  };
+  return { show, window };
+}
+const SHORT_OPTIONS = { ...OPTIONS, renderWaitMs: 5, layouts: [CHAT_LAYOUT] };
+const NEW_CHAT = ['new-chat-0', 'new-chat-1'];
+const keysOf = ({ blocks }) =>
+  blocks.map((html) => html.match(/data-turn-key="([^"]+)"/)[1]);
+
+test('waits until the chat you left is gone', async () => {
+  const { show } = openShortChats();
+  show({ chat: 'old-chat' });
+  setTimeout(() => show({ chat: 'new-chat' }), 200);
+  const capture = await collectChat(SHORT_OPTIONS);
+  assert.deepEqual(keysOf(capture), NEW_CHAT);
+  assert.equal(capture.mayBeOtherChat, false);
+});
+
+test('leaves out another chat that is still on the page, hidden or not', async () => {
+  for (const isHidden of [true, false]) {
+    const { show } = openShortChats();
+    show({ chat: 'old-chat', isHidden }, { chat: 'new-chat' });
+    assert.deepEqual(keysOf(await collectChat(SHORT_OPTIONS)), NEW_CHAT);
+  }
+});
+
+test('warns when the messages seem to belong to another chat', async () => {
+  const { show } = openShortChats();
+  show({ chat: 'old-chat' });
+  const capture = await collectChat({ ...SHORT_OPTIONS, otherChatWaitMs: 100 });
+  assert.equal(capture.blocks.length, 2);
+  assert.equal(capture.mayBeOtherChat, true);
+});
+
+test('stops when you open another chat while it reads', async () => {
+  openLongChat({ turns: 100 });
+  const { window } = globalThis;
+  setTimeout(() => window.history.pushState({}, '', '/c/another'), 40);
+  const capture = await collectChat(OPTIONS);
+  assert.equal(capture.reachedStart, false);
+  assert.ok(capture.blocks.length < 100);
 });

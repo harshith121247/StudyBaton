@@ -27,6 +27,7 @@ export const LAYOUTS = [
     answerSelector: '[data-turn-response="answer"]',
     answerPartSelector: '[data-dil-response]',
     labelSelector: '[data-conversation-role]',
+    chatIdAttribute: 'data-response-annotation-conversation',
     contentSelector: 'img, canvas, video, [data-user-message-bubble]',
     busySelector: [
       '[role="progressbar"], [aria-busy="true"]',
@@ -113,7 +114,7 @@ export function getPageType(address) {
 /**
  * Turns the copied page blocks into a Conversation.
  *
- * @param {{ title: string, blocks: string[], reachedStart: boolean, hasGap: boolean, gaps?: string[] }} capture
+ * @param {{ title: string, blocks: string[], reachedStart: boolean, hasGap: boolean, gaps?: string[], mayBeOtherChat?: boolean }} capture
  * @param {(html: string) => Document} parseHtml
  * @returns {import('../core/conversation.js').Conversation}
  */
@@ -380,6 +381,11 @@ function cleanTitle(title) {
 
 function listWarnings(capture, unreadable, notLoaded, unanswered) {
   const warnings = [];
+  if (capture.mayBeOtherChat) {
+    warnings.push(
+      'These messages may belong to another chat. If so, refresh the page and try again.',
+    );
+  }
   if (!capture.reachedStart) {
     warnings.push(
       'Reading stopped before the start of the chat, so older messages are missing.',

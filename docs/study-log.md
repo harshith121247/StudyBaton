@@ -12,7 +12,7 @@ Version 1.0 needs five sessions where you did not have to explain anything again
 | 2   | 27 Dec 2026 | Explaining a research paper, PDF attached                       | 0.5.2     | Yes                                                 | In 0.5.1 ChatGPT's first answer was missing, with no warning. Fixed in 0.5.2 |
 | 3   | 27 Dec 2026 | Started signed out of Claude, then signed in                    | Not noted | Yes                                                 | None                                                                         |
 | 4   | 28 Dec 2026 | Register code, tables and maths, 46 messages, very long answers | 0.5.6     | Handoff complete and in order. Not noted for Claude | Empty answers and wrong order, fixed in 0.5.4 and 0.5.6                      |
-| 5   |             |                                                                 |           |                                                     |                                                                              |
+| 5   | 28 Dec 2026 | Short chat, opened from another chat without a refresh          | 0.5.8     | Yes                                                 | Before 0.5.8 it also held the last two exchanges of the other chat           |
 
 Try to include a chat with a PPT or PDF attached, a short chat, and one with code.
 
@@ -33,3 +33,5 @@ Try to include a chat with a PPT or PDF attached, a short chat, and one with cod
 | 28 Dec 2026 | The end of a chat came before its beginning, with a warning about missing messages | The newest message always stays on the page, and was taken for a neighbour after the page jumped                       | Never place messages by a far-away neighbour, in 0.5.6       |
 | 28 Dec 2026 | Names such as ADC_init() had extra stars in them                                   | ChatGPT splits one bold name into pieces                                                                               | Join the pieces, in 0.5.6                                    |
 | 28 Dec 2026 | A short chat could be copied while messages were still loading                     | It fits on the screen, so nothing was scrolled or waited for. Found in a simulated chat                                | Wait until nothing changes, in 0.5.6                         |
+| 28 Dec 2026 | Questions after long pasted code were cut off in Compact                           | Old messages were cut at the end, where the question was                                                               | Cut out the middle instead, in 0.5.7                         |
+| 28 Dec 2026 | A short chat also held the last two exchanges of another chat                      | ChatGPT swaps chats without loading a new page, so messages of the old chat were still there                           | Check which chat each answer belongs to, in 0.5.8            |

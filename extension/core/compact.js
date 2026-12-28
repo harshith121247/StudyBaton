@@ -7,6 +7,7 @@ export const RECENT_MESSAGES = 6;
 const COMPACT_BUDGET = 30000;
 const SMALLEST_ANSWER = 240;
 const LONGEST_OLD_QUESTION = 1500;
+const END_OF_OLD_QUESTION = 400;
 const LONGEST_TOPIC_LIST = 300;
 
 /**
@@ -72,12 +73,30 @@ function findLimit(lengths, space) {
   return Infinity;
 }
 
+/** Cuts out the middle. After a long piece of code, the question is often at the end. */
 function shortenQuestion(text) {
   if (text.length <= LONGEST_OLD_QUESTION) {
     return text;
   }
-  return `${cutAtSentence(text, LONGEST_OLD_QUESTION)}\n[older message shortened]`;
+  const start = cutAtSentence(text, LONGEST_OLD_QUESTION - END_OF_OLD_QUESTION);
+  const end = lastPart(text, END_OF_OLD_QUESTION);
+  return [
+    hasOpenCode(start) ? `${start}\n\`\`\`` : start,
+    '[older message shortened]',
+    hasOpenCode(end) ? `\`\`\`\n${end}` : end,
+  ].join('\n');
 }
+
+/** The end of a text, from the start of a line or else of a word. */
+function lastPart(text, limit) {
+  const end = text.slice(-limit);
+  const lineStart = end.indexOf('\n');
+  const wordStart = end.indexOf(' ');
+  const cut = lineStart >= 0 && lineStart < limit / 2 ? lineStart : wordStart;
+  return end.slice(cut + 1);
+}
+
+const hasOpenCode = (text) => (text.match(/^```/gm) ?? []).length % 2 === 1;
 
 /**
  * Keeps the start of an answer and lists the headings of what was cut, so the reader still

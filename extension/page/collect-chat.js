@@ -17,6 +17,7 @@
  *     answerSelector?: string,
  *     answerPartSelector?: string,
  *     labelSelector?: string,
+ *     chatIdAttribute?: string,
  *     contentSelector?: string,
  *     busySelector?: string,
  *     messagesPerBlock?: number
@@ -27,6 +28,7 @@
  *   carefulSettleMs?: number,
  *   pictureLimitMs?: number,
  *   olderMessagesWaitMs: number,
+ *   otherChatWaitMs?: number,
  *   timeLimitMs: number,
  *   readAgain?: boolean
  * }} options
@@ -35,7 +37,8 @@
  *   blocks: string[],
  *   reachedStart: boolean,
  *   hasGap: boolean,
- *   gaps: string[]
+ *   gaps: string[],
+ *   mayBeOtherChat: boolean
  * }>}
  */
 export async function collectChat(options) {
@@ -46,6 +49,7 @@ export async function collectChat(options) {
   // Two messages further apart than this are not neighbours.
   const FAR_APART = 1500;
   const startedAt = performance.now();
+  const startPath = window.location.pathname;
 
   /** Block id → its copied HTML. A block is one message, or one question + answer. */
   const copies = new Map();
@@ -115,8 +119,12 @@ export async function collectChat(options) {
     return isReady();
   }
 
+  // ChatGPT can keep the chat you had open before on the page, hidden.
+  const isShown = (element) => element.checkVisibility?.() ?? true;
+  const findShown = ({ selector }) =>
+    [...document.querySelectorAll(selector)].filter(isShown);
   const findLayout = () =>
-    options.layouts.find(({ selector }) => document.querySelector(selector));
+    options.layouts.find((candidate) => findShown(candidate).length > 0);
   await waitUntil(findLayout, options.drawLimitMs);
   const layout = findLayout();
   if (!layout) {
@@ -126,12 +134,37 @@ export async function collectChat(options) {
       reachedStart: true,
       hasGap: false,
       gaps: [],
+      mayBeOtherChat: false,
     });
+  }
+
+  // Answers carry the id of their chat, which is also in the address of the page. When you
+  // click another chat, the address changes first and the messages a moment later.
+  const chatIdOf = (block) => {
+    const { chatIdAttribute } = layout;
+    const element = chatIdAttribute && block.querySelector(`[${chatIdAttribute}]`);
+    return element ? element.getAttribute(chatIdAttribute) : null;
+  };
+  const isThisChat = (chatId) => Boolean(chatId) && startPath.includes(chatId);
+  /** Turns true once an answer of this chat was seen. Then the ids can be trusted. */
+  let hasSeenThisChat = false;
+  const isOtherChat = (chatId) =>
+    hasSeenThisChat && Boolean(chatId) && !isThisChat(chatId);
+
+  function showsOnlyOtherChat() {
+    const chatIds = findShown(layout).map(chatIdOf).filter(Boolean);
+    return chatIds.length > 0 && !chatIds.some(isThisChat);
   }
 
   // The blocks on the page right now, from top to bottom as you see them.
   function visibleBlocks() {
-    const blocks = [...document.querySelectorAll(layout.selector)]
+    if (window.location.pathname !== startPath) {
+      mustStop = true;
+    }
+    const shown = findShown(layout);
+    hasSeenThisChat ||= shown.some((block) => isThisChat(chatIdOf(block)));
+    const blocks = shown
+      .filter((block) => !isOtherChat(chatIdOf(block)))
       .filter((block) => !block.parentElement?.closest(layout.selector))
       .map((block) => ({
         id: block.getAttribute(layout.idAttribute),
@@ -287,6 +320,7 @@ export async function collectChat(options) {
       html: clone.outerHTML,
       isFinished: isFinished(block),
       hasAnswer: hasAnswer(block),
+      chatId: chatIdOf(block),
       questionLength: questionsIn(clone).reduce(
         (total, question) => total + question.innerHTML.length,
         0,
@@ -435,7 +469,7 @@ export async function collectChat(options) {
   }
 
   function findScroller() {
-    let element = document.querySelector(layout.selector).parentElement;
+    let element = visibleBlocks()[0]?.block.parentElement;
     while (element && element !== document.body) {
       const { overflowY } = getComputedStyle(element);
       const canScroll = overflowY === 'auto' || overflowY === 'scroll';
@@ -498,24 +532,34 @@ export async function collectChat(options) {
     }, options.pictureLimitMs ?? 1000);
   }
 
-  const createCapture = (reachedStart) => ({
-    title: document.title,
-    blocks: order.map((id) => copies.get(id).html),
-    reachedStart,
-    hasGap: hasBlockWithoutId || hasOpenSpace(),
-    gaps: [
-      ...openPairs().map(describeGap),
-      ...(hasBlockWithoutId
-        ? ['<div data-study-baton-note="gap, block without its own id"></div>']
-        : []),
-    ],
-  });
+  function createCapture(reachedStart) {
+    // Something of the chat you had open before may have been copied at the very start.
+    order = order.filter((id) => !isOtherChat(copies.get(id).chatId));
+    const chatIds = order.map((id) => copies.get(id).chatId).filter(Boolean);
+    return {
+      title: document.title,
+      blocks: order.map((id) => copies.get(id).html),
+      reachedStart,
+      hasGap: hasBlockWithoutId || hasOpenSpace(),
+      gaps: [
+        ...openPairs().map(describeGap),
+        ...(hasBlockWithoutId
+          ? ['<div data-study-baton-note="gap, block without its own id"></div>']
+          : []),
+      ],
+      mayBeOtherChat: chatIds.length > 0 && !chatIds.some(isThisChat),
+    };
+  }
 
+  await waitUntil(() => !showsOnlyOtherChat(), options.otherChatWaitMs ?? 4000);
   copyVisibleBlocks();
   scroller = findScroller();
   if (!scroller) {
     // A short chat fits on the screen. Its messages may still be loading.
     await waitForShortChat();
+    // Start from an empty list: something that was there while loading may be gone now.
+    order = [];
+    copyVisibleBlocks();
     scroller = findScroller();
   }
   if (!scroller) {
@@ -553,7 +597,7 @@ export async function collectChat(options) {
   // Above the first message there can be normal page text, such as a menu or a notice.
   // Bars that stay in place while scrolling do not count.
   function seesTextBeforeChat() {
-    const firstBlock = document.querySelector(layout.selector);
+    const firstBlock = visibleBlocks()[0]?.block;
     if (!firstBlock) {
       return false;
     }
@@ -932,7 +976,7 @@ export async function collectChat(options) {
   } finally {
     watcher.disconnect();
     userEvents.forEach((name) => window.removeEventListener(name, letUserTakeOver));
-    if (!userTookOver) {
+    if (!userTookOver && window.location.pathname === startPath) {
       scrollTo(countsFromBottom ? originalTop : scroller.scrollHeight - distanceFromEnd);
     }
   }

@@ -18,9 +18,9 @@ Do this on real chats before merging a phase. After any code change, press the r
 
 "Test page" means the real extension in Chrome, on pages built like ChatGPT and Claude. It cannot prove that the real sites behave the same, so version 1.0 also needs the real-site column.
 
-| Check                                | Test page, 0.5.6 | Real sites                        |
+| Check                                | Test page, 0.5.8 | Real sites                        |
 | ------------------------------------ | ---------------- | --------------------------------- |
-| Short chat                           | Pass             | Not yet                           |
+| Short chat                           | Pass             | Pass, 0.5.8                       |
 | Long chat                            | Pass             | Pass, 68 messages, 0.4            |
 | Code, table and maths                | Pass             | Pass, 0.5.6                       |
 | PPT and PDF names                    | Pass             | PDF name: pass, 0.5. PPT: not yet |

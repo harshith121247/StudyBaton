@@ -329,4 +329,6 @@ Add a short entry here at the end of every phase.
 - **A real PDF chat found a bug:** ChatGPT's first answer was missing and nothing said so. StudyBaton now waits for answers, goes back for them, and warns you if one is not there.
 - **Another real chat found more:** three answers came through empty, because ChatGPT now keeps some answers in a closed-off part of the page that normal copying skips. StudyBaton now reads those parts too.
 - **The same chat came out in the wrong order:** ChatGPT keeps the newest message on the page all the time, and StudyBaton used it to work out where it was. It is like finding your place in a book by a bookmark stuck on the last page. It now only trusts messages that are close by. This also makes reading faster.
-- **Not yet:** one more real study session, a short chat. Four of five are done. They are recorded in `docs/study-log.md`. After that comes version 1.0.
+- **A short chat had parts of another chat in it:** when you click another chat, ChatGPT swaps the messages without loading a new page, and the old ones can still be there for a moment. Each answer carries the id of its chat, like a name tag, so StudyBaton now checks the tag before it copies.
+- **Study sessions:** all five are done. They are recorded in `docs/study-log.md`.
+- **Not yet:** the last three rows of `docs/manual-test.md` on the real sites. After that comes version 1.0.
