@@ -1,8 +1,8 @@
 /**
- * Puts text into Claude's message box, the same way as when you paste it yourself. It never
- * presses Send.
+ * Puts text into the message box of a chat, the same way as when you paste it yourself. It
+ * never presses Send.
  *
- * Chrome runs this function INSIDE the Claude page, so it cannot use anything defined
+ * Chrome runs this function INSIDE the chat's page, so it cannot use anything defined
  * outside its own body.
  *
  * @param {{
@@ -13,7 +13,7 @@
  * }} options path is the page we expect to be on, such as '/new'
  * @returns {Promise<'filled' | 'no_message_box' | 'not_accepted' | 'page_changed'>}
  */
-export async function fillClaude({ text, selectors, path, timeLimitMs }) {
+export async function fillChat({ text, selectors, path, timeLimitMs }) {
   const POLL_MS = 250;
   const deadline = performance.now() + timeLimitMs;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

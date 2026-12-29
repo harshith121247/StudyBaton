@@ -1,10 +1,11 @@
-// A handoff that is waiting to be put into Claude.
+// A handoff that is waiting to be put into its new chat.
 
 const LIFETIME_MS = 15 * 60 * 1000;
 
 /**
  * @typedef {{
  *   tabId: number,
+ *   destinationId: string,
  *   text: string,
  *   files: string[],
  *   isCopied: boolean,
@@ -13,7 +14,7 @@ const LIFETIME_MS = 15 * 60 * 1000;
  */
 
 /**
- * Old handoffs are thrown away, so one never appears in Claude long after you asked.
+ * Old handoffs are thrown away, so one never appears in a chat long after you asked.
  *
  * @param {Pending} pending
  * @param {number} now
@@ -24,13 +25,13 @@ export function isExpired(pending, now) {
 }
 
 /**
- * The words shown on the Claude page.
+ * The words shown on the page of the new chat.
  *
  * @param {'filled' | 'sign_in' | 'failed'} result
- * @param {{ files: string, isCopied: boolean, pasteKeys: string }} details
+ * @param {{ name: string, files: string, isCopied: boolean, pasteKeys: string }} details
  * @returns {{ title: string, help: string }}
  */
-export function describeResult(result, { files, isCopied, pasteKeys }) {
+export function describeResult(result, { name, files, isCopied, pasteKeys }) {
   const attach = files === '' ? '' : ` Attach any files you still need: ${files}.`;
   if (result === 'filled') {
     return {
@@ -40,7 +41,7 @@ export function describeResult(result, { files, isCopied, pasteKeys }) {
   }
   if (result === 'sign_in') {
     return {
-      title: 'Sign in to Claude first',
+      title: `Sign in to ${name} first`,
       help: 'StudyBaton will then fill in your study chat.',
     };
   }

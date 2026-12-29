@@ -156,6 +156,17 @@ fieldset {
   border: 0;
 }
 
+#destinations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+#destinations legend {
+  float: left;
+  padding: 2px 0;
+}
+
 fieldset label {
   display: flex;
   gap: 8px;

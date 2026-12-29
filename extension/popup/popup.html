@@ -41,6 +41,10 @@
           </label>
         </fieldset>
 
+        <fieldset id="destinations">
+          <legend>Continue in</legend>
+        </fieldset>
+
         <button id="continue" type="submit">Continue in Claude</button>
         <button id="copy" type="button">Copy</button>
         <button id="download" type="button">Download</button>
@@ -48,8 +52,8 @@
         <p id="files" hidden></p>
 
         <details>
-          <summary>See what Claude will get</summary>
-          <pre id="preview" tabindex="0" aria-label="Text for Claude"></pre>
+          <summary id="preview-title">See what Claude will get</summary>
+          <pre id="preview" tabindex="0" aria-label="Text for the new chat"></pre>
         </details>
         <details>
           <summary>See the messages found</summary>
