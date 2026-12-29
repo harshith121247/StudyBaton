@@ -10,7 +10,8 @@ you work in unless told otherwise.
 
 **StudyBaton**: a Chrome extension for students. When the ChatGPT free
 limit runs out in the middle of studying, one click turns the open chat into a compact
-"study handoff" and opens Claude with it filled in, so studying continues where it stopped.
+"study handoff" and opens Claude or Gemini with it filled in, so studying continues where it
+stopped.
 
 **v1 target:** ChatGPT → Claude, on a laptop, in Chrome. It runs entirely in the browser: no
 server, no account, no API key, no cost. AI summaries are optional and come after v1.
@@ -93,23 +94,25 @@ extension/
   manifest.json          Name, permissions, entry points
   icons/                 PNG icons, made from docs/images/icon.svg
   popup/                 popup.html, popup.css, popup.js (the only UI)
-  background.js          Service worker: opens Claude and fills in the handoff
+  background.js          Service worker: opens the chosen chat and fills in the handoff
   page/
     collect-chat.js      Runs inside the ChatGPT page: scrolls and copies the messages
-    fill-claude.js       Runs inside the Claude page: pastes the handoff, never sends
-    show-notice.js       Runs inside the Claude page: a small message in the corner
+    fill-chat.js         Runs inside the Claude or Gemini page: pastes the handoff, never sends
+    show-notice.js       Runs inside the same page: a small message in the corner
   sites/
     chatgpt.js           ChatGPT selectors + HTML → Conversation
     html-to-markdown.js  Web page HTML → readable text, shared by all sites
     problem-report.js    Describes unreadable parts of a page with all words hidden
     claude.js            Claude selectors + address for a new chat
+    gemini.js            Gemini selectors + address for a new chat
+    destinations.js      The list of chats a handoff can go to
   core/                  Pure logic: no DOM, no chrome.* calls
     conversation.js      The Conversation shape, counts and previews
     errors.js            Expected problems, with a code the popup explains
     clean.js             Removes leftovers and normalises text
     compact.js           Trims a chat to a size budget
     handoff.js           Conversation → final handoff text
-    pending.js           A handoff waiting for Claude, and the words of the notice
+    pending.js           A handoff waiting for its new chat, and the words of the notice
 tests/                   Mirrors extension/
 fixtures/                Made-up or anonymised chat pages (HTML)
 docs/adr/                Decision records
@@ -131,7 +134,7 @@ outside `core`.
 ```
 ChatGPT tab → copy chat HTML → parse → Conversation → clean → compact → handoff text
                                                                             ↓
-                                          user checks it → Claude box filled → user presses Send
+                                          user checks it → message box filled → user presses Send
 ```
 
 - **Everything goes through one shape.** Each site parser returns a `Conversation`; nothing
@@ -177,12 +180,12 @@ ChatGPT tab → copy chat HTML → parse → Conversation → clean → compact 
 
 ### Privacy and safety
 
-- **Chats never leave the browser**, except into the Claude tab the user asked for. No
+- **Chats never leave the browser**, except into the Claude or Gemini tab the user asked for. No
   analytics, no logging of chat content.
 - **The user starts every action, and the user presses Send.** Never auto-send, never run in
   the background, never collect chats in bulk.
 - **Smallest permissions possible:** `activeTab`, `scripting`, `storage`, and host access to
-  Claude only. A new permission needs an ADR and the owner's approval.
+  Claude and Gemini only. A new permission needs an ADR and the owner's approval.
 - **Treat chat content as untrusted text.** Show it with `textContent`, never `innerHTML`.
   Never run code found in a chat.
 - **Mark the old chat as quoted history** in the handoff, so Claude treats it as background
@@ -204,7 +207,7 @@ ChatGPT tab → copy chat HTML → parse → Conversation → clean → compact 
 
 ### UI
 
-- One popup, one main action: **Continue in Claude**. Copy and Download are secondary.
+- One popup, one main action: **Continue in Claude** (or Gemini, if chosen). Copy and Download are secondary.
 - Show what was found before sending: message count, estimated size, warnings, preview.
 - Plain words on screen ("Couldn't read this chat"), never technical errors.
 - Calm and simple: neutral colours, one accent for the main button, system font, thin
@@ -335,3 +338,12 @@ Add a short entry here at the end of every phase.
 - **Study sessions:** all five are done. They are recorded in `docs/study-log.md`.
 - **Released:** version 1.0.0, on 29 December 2026. The owner also tested it with a real PPT.
 - **Not yet:** pictures and files are not copied, only their names. If ChatGPT changes its page, StudyBaton may need a fix. AI summaries are Phase 5, which is optional.
+
+### Phase 6: More directions (in progress)
+
+- **What was done:** we added Gemini as a second place to continue.
+- **What it can do now:** the popup asks "Continue in: Claude or Gemini". It remembers your last choice.
+- **How it works:** the courier from Phase 3 now has two addresses in its book. You pick one, and it delivers the same note there. Each parcel has its address on it, so it can never go to the wrong place.
+- **New permission:** StudyBaton may now fill in `gemini.google.com`. The owner approved this.
+- **Tested:** on test pages in Chrome, and pasting made-up text on the real Gemini page. **Not tested:** a real chat, start to finish.
+- **Not yet:** reading chats from Gemini or Claude.

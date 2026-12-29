@@ -4,14 +4,9 @@
 
 import { listFiles } from './core/conversation.js';
 import { describeResult, isExpired } from './core/pending.js';
-import { fillClaude } from './page/fill-claude.js';
+import { fillChat } from './page/fill-chat.js';
 import { showNotice } from './page/show-notice.js';
-import {
-  isClaudePage,
-  isSignInPage,
-  MESSAGE_BOX_SELECTORS,
-  NEW_CHAT_ADDRESS,
-} from './sites/claude.js';
+import { findDestination, isPageOf, isSignInPage } from './sites/destinations.js';
 
 const FILL_TIME_LIMIT_MS = 20000;
 
@@ -33,10 +28,18 @@ async function findPending(tabId) {
   return pending ?? null;
 }
 
-async function openClaude({ text, files, isCopied }) {
-  const tab = await chrome.tabs.create({ url: NEW_CHAT_ADDRESS });
+async function openChat({ destinationId, text, files, isCopied }) {
+  const { newChatAddress } = findDestination(destinationId);
+  const tab = await chrome.tabs.create({ url: newChatAddress });
   await chrome.storage.session.set({
-    [keyFor(tab.id)]: { tabId: tab.id, text, files, isCopied, createdAt: Date.now() },
+    [keyFor(tab.id)]: {
+      tabId: tab.id,
+      destinationId,
+      text,
+      files,
+      isCopied,
+      createdAt: Date.now(),
+    },
   });
   // The page may have finished loading before we saved the handoff.
   const { status } = await chrome.tabs.get(tab.id);
@@ -64,25 +67,28 @@ async function fillTab(tabId) {
   try {
     const pending = await findPending(tabId);
     const { url } = await chrome.tabs.get(tabId);
-    if (!pending || !isClaudePage(url)) {
+    const destination = findDestination(pending?.destinationId);
+    if (!destination || !isPageOf(destination, url)) {
       return;
     }
-    if (isSignInPage(url)) {
+    if (isSignInPage(destination, url)) {
       // Keep the handoff. We come back here when the page changes after signing in.
       await notify(tabId, 'sign_in', pending);
       return;
     }
 
-    const result = await runInTab(tabId, fillClaude, {
+    const result = await runInTab(tabId, fillChat, {
       text: pending.text,
-      selectors: MESSAGE_BOX_SELECTORS,
+      selectors: destination.messageBoxSelectors,
       // Chrome can report the old address for a moment after the page has moved on.
       path: new URL(url).pathname,
       timeLimitMs: FILL_TIME_LIMIT_MS,
     });
     const { url: urlAfter } = await chrome.tabs.get(tabId);
+    const isSignedOut =
+      isPageOf(destination, urlAfter) && isSignInPage(destination, urlAfter);
     const isPageChanged = !result || result === 'page_changed';
-    if (isPageChanged || (result !== 'filled' && isSignInPage(urlAfter))) {
+    if (isPageChanged || (result !== 'filled' && isSignedOut)) {
       // The page moved on while we waited, for example to the sign-in page.
       return;
     }
@@ -103,6 +109,7 @@ async function fillTab(tabId) {
 async function notify(tabId, result, pending) {
   const { os } = await chrome.runtime.getPlatformInfo();
   const message = describeResult(result, {
+    name: findDestination(pending.destinationId).name,
     files: listFiles(pending.files),
     isCopied: pending.isCopied,
     pasteKeys: os === 'mac' ? 'Cmd + V' : 'Ctrl + V',
@@ -111,10 +118,10 @@ async function notify(tabId, result, pending) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (sender.id !== chrome.runtime.id || message.type !== 'continue-in-claude') {
+  if (sender.id !== chrome.runtime.id || message.type !== 'continue-in-chat') {
     return false;
   }
-  openClaude(message).then(
+  openChat(message).then(
     () => sendResponse({ isOpened: true }),
     () => sendResponse({ isOpened: false }),
   );

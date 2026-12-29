@@ -13,7 +13,7 @@ see. Do not start a phase without approval (see CLAUDE.md §2).
 | 3   | Continue in Claude            | Service workers, message passing, storage      | v1        | ✅     |
 | 4   | Real study use & polish       | Debugging, error handling, accessibility       | v1        | ✅     |
 | 5   | AI study summary (optional)   | LLM APIs, prompting, tokens, structured output | v1.x      | ⬜     |
-| 6   | More directions: Gemini, back | Designing code that extends cleanly            | later     | ⬜     |
+| 6   | More directions: Gemini, back | Designing code that extends cleanly            | later     | 🟨     |
 
 ---
 
@@ -139,8 +139,10 @@ inside the extension.
 
 ---
 
-## Phase 6: More directions (later)
+## Phase 6: More directions
 
-- Claude → ChatGPT, then Gemini: one new file in `sites/` each.
+- ChatGPT → Gemini: built in version 1.1.0, waiting for a test on the real site.
+- Claude → ChatGPT and Gemini → Claude: one new reader in `sites/` each. Check each site's
+  terms first.
 - Chrome Web Store listing and privacy policy.
 - A phone-friendly option, such as a page where you paste a chat.

@@ -2,7 +2,7 @@ import { cleanText } from './clean.js';
 import { compactMessages, RECENT_MESSAGES } from './compact.js';
 
 /**
- * Writes the text that the student gives to Claude.
+ * Writes the text that the student gives to the next chat.
  *
  * @param {import('./conversation.js').Conversation} conversation
  * @param {{ mode: 'compact' | 'full', goal?: string }} options

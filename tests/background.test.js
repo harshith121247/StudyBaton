@@ -17,7 +17,7 @@ function createChrome() {
       getPlatformInfo: async () => ({ os: 'mac' }),
     },
     tabs: {
-      create: async () => ({ ...tab }),
+      create: async ({ url }) => ({ ...Object.assign(tab, { url }) }),
       get: async () => ({ ...tab }),
       onUpdated: on('updated'),
       onRemoved: on('removed'),
@@ -50,10 +50,16 @@ await import('../extension/background.js');
 const names = () => fake.calls.map(({ name }) => name);
 const lastCall = () => fake.calls.at(-1);
 
-async function startHandoff() {
+async function startHandoff(destinationId = 'claude') {
   fake.calls.length = 0;
-  Object.assign(fake.tab, { status: 'loading', url: 'https://claude.ai/new' });
-  const message = { type: 'continue-in-claude', text: 'chat', files: [], isCopied: true };
+  fake.tab.status = 'loading';
+  const message = {
+    type: 'continue-in-chat',
+    destinationId,
+    text: 'chat',
+    files: [],
+    isCopied: true,
+  };
   await new Promise((resolve) => {
     fake.listeners.message(message, { id: 'me' }, resolve);
   });
@@ -63,7 +69,7 @@ async function startHandoff() {
 
 test('fills once, tells the user and forgets the chat', async () => {
   await startHandoff();
-  assert.deepEqual(names(), ['fillClaude']);
+  assert.deepEqual(names(), ['fillChat']);
   assert.equal(lastCall().argument.text, 'chat');
   lastCall().finish('filled');
   await tick();
@@ -72,7 +78,7 @@ test('fills once, tells the user and forgets the chat', async () => {
 
   fake.listeners.updated(1, { status: 'complete' });
   await tick();
-  assert.deepEqual(names(), ['fillClaude', 'showNotice']);
+  assert.deepEqual(names(), ['fillChat', 'showNotice']);
 });
 
 test('asks to sign in even when the page changes while it is still filling', async () => {
@@ -83,21 +89,21 @@ test('asks to sign in even when the page changes while it is still filling', asy
   fake.listeners.updated(1, { status: 'complete' });
   fill.finish('page_changed');
   await tick();
-  assert.deepEqual(names(), ['fillClaude', 'showNotice']);
+  assert.deepEqual(names(), ['fillChat', 'showNotice']);
   assert.match(lastCall().argument.title, /Sign in/);
 
   // After signing in, the chat is still there and is filled in.
   fake.tab.url = 'https://claude.ai/new';
   fake.listeners.updated(1, { url: fake.tab.url });
   await tick();
-  assert.equal(lastCall().name, 'fillClaude');
+  assert.equal(lastCall().name, 'fillChat');
   lastCall().finish('filled');
   await tick();
   assert.deepEqual(fake.stored, {});
 });
 
 test('ignores messages from elsewhere and forgets the chat when the tab closes', async () => {
-  const message = { type: 'continue-in-claude', text: 'x', files: [], isCopied: true };
+  const message = { type: 'continue-in-chat', destinationId: 'claude', text: 'x' };
   assert.equal(
     fake.listeners.message(message, { id: 'other' }, () => {}),
     false,
@@ -106,5 +112,48 @@ test('ignores messages from elsewhere and forgets the chat when the tab closes',
   await startHandoff();
   lastCall().finish(null);
   await fake.listeners.removed(1);
+  assert.deepEqual(fake.stored, {});
+});
+
+test('opens Gemini and fills it in when you choose it', async () => {
+  await startHandoff('gemini');
+  assert.equal(fake.tab.url, 'https://gemini.google.com/app');
+  assert.deepEqual(names(), ['fillChat']);
+  assert.match(lastCall().argument.selectors[0], /ql-editor/);
+  assert.equal(lastCall().argument.path, '/app');
+  lastCall().finish('filled');
+  await tick();
+  assert.match(lastCall().argument.title, /ready/);
+  assert.deepEqual(fake.stored, {});
+});
+
+test('waits while you sign in to Google, and never fills in another site', async () => {
+  await startHandoff('gemini');
+  const fill = lastCall();
+  fake.tab.url = 'https://accounts.google.com/signin';
+  fake.listeners.updated(1, { url: fake.tab.url });
+  fill.finish(null);
+  await tick();
+  // Claude is a site we may fill in, but this chat was meant for Gemini.
+  fake.tab.url = 'https://claude.ai/new';
+  fake.listeners.updated(1, { url: fake.tab.url });
+  await tick();
+  assert.deepEqual(names(), ['fillChat']);
+
+  fake.tab.url = 'https://gemini.google.com/app';
+  fake.listeners.updated(1, { url: fake.tab.url });
+  await tick();
+  assert.deepEqual(names(), ['fillChat', 'fillChat']);
+  lastCall().finish('filled');
+  await tick();
+  assert.deepEqual(fake.stored, {});
+});
+
+test('opens nothing for a site it does not know', async () => {
+  const message = { type: 'continue-in-chat', destinationId: 'elsewhere', text: 'x' };
+  const answer = await new Promise((resolve) => {
+    fake.listeners.message(message, { id: 'me' }, resolve);
+  });
+  assert.deepEqual(answer, { isOpened: false });
   assert.deepEqual(fake.stored, {});
 });

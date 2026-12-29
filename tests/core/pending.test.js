@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { describeResult, isExpired } from '../../extension/core/pending.js';
 
-const details = { files: '', isCopied: true, pasteKeys: 'Cmd + V' };
+const details = { name: 'Gemini', files: '', isCopied: true, pasteKeys: 'Cmd + V' };
 
 test('a waiting handoff is thrown away after 15 minutes', () => {
   const pending = { createdAt: 0 };
@@ -13,7 +13,7 @@ test('a waiting handoff is thrown away after 15 minutes', () => {
 test('the notice says what to do next', () => {
   assert.match(describeResult('filled', details).help, /press Send yourself\.$/);
   assert.match(describeResult('filled', { ...details, files: 'a.png' }).help, /a\.png\./);
-  assert.match(describeResult('sign_in', details).title, /Sign in/);
+  assert.match(describeResult('sign_in', details).title, /Sign in to Gemini/);
   assert.match(describeResult('failed', details).help, /press Cmd \+ V/);
 });
 

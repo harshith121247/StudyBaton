@@ -2,6 +2,7 @@ import { countMessages, previewText, listFiles } from '../core/conversation.js';
 import { buildHandoff, countWords, recentFiles } from '../core/handoff.js';
 import { collectChat } from '../page/collect-chat.js';
 import { getPageType, LAYOUTS, parseChat } from '../sites/chatgpt.js';
+import { DESTINATIONS, findDestination } from '../sites/destinations.js';
 
 const PREVIEW_LENGTH = 140;
 
@@ -123,13 +124,19 @@ function createElement(name, text) {
   return element;
 }
 
-/** Shows the text for Claude and keeps it up to date with the goal and the chosen size. */
+/** Shows the text for the new chat and keeps it up to date with the goal and the chosen size. */
 function showHandoff(conversation) {
   const form = find('handoff');
   const build = (mode) => buildHandoff(conversation, { mode, goal: find('goal').value });
   const buildChosen = () => build(form.elements.mode.value);
 
+  const chosenDestination = () => findDestination(form.elements.destination.value);
+
   const refresh = () => {
+    const { name } = chosenDestination();
+    find('continue').textContent = `Continue in ${name}`;
+    find('preview-title').textContent = `See what ${name} will get`;
+    find('files').textContent = describeFiles(conversation, name);
     find('preview').textContent = buildChosen();
     find('next-step').textContent = '';
   };
@@ -143,22 +150,22 @@ function showHandoff(conversation) {
   // A short chat is the same in both sizes, so there is nothing to choose.
   find('sizes').hidden = compactWords >= fullWords;
 
-  find('files').textContent = describeFiles(conversation);
   find('files').hidden = conversation.attachments.length === 0;
 
   form.onsubmit = (event) => {
     event.preventDefault();
-    continueInClaude(buildChosen(), recentFiles(conversation));
+    rememberDestination(chosenDestination());
+    continueInChat(chosenDestination(), buildChosen(), recentFiles(conversation));
   };
   find('copy').onclick = async () => {
     find('next-step').textContent = (await copyText(buildChosen()))
-      ? 'Copied. Open a new chat in Claude, paste it and send.'
+      ? `Copied. Open a new chat in ${chosenDestination().name}, paste it and send.`
       : "Couldn't copy. Use Download instead.";
   };
   find('download').onclick = () => {
     downloadText(buildChosen(), `StudyBaton ${conversation.title}`);
     find('next-step').textContent =
-      'Downloaded. Attach the file to a new chat in Claude.';
+      `Downloaded. Attach the file to a new chat in ${chosenDestination().name}.`;
   };
   form.hidden = false;
 }
@@ -172,22 +179,28 @@ async function copyText(text) {
   }
 }
 
-/** Hands over to background.js, because this popup closes when the Claude tab opens. */
-async function continueInClaude(text, files) {
+/** Hands over to background.js, because this popup closes when the new tab opens. */
+async function continueInChat({ id, name }, text, files) {
   find('continue').disabled = true;
-  find('next-step').textContent = 'Opening Claude…';
+  find('next-step').textContent = `Opening ${name}…`;
   // Copy as well, so you can still paste if the message box cannot be filled in.
   const isCopied = await copyText(text);
-  const message = { type: 'continue-in-claude', text, files, isCopied };
+  const message = {
+    type: 'continue-in-chat',
+    destinationId: id,
+    text,
+    files,
+    isCopied,
+  };
   const answer = await chrome.runtime.sendMessage(message).catch(() => null);
 
   find('continue').disabled = false;
   if (answer?.isOpened) {
-    find('next-step').textContent = 'Claude is open in a new tab.';
+    find('next-step').textContent = `${name} is open in a new tab.`;
   } else {
     find('next-step').textContent = isCopied
-      ? "Couldn't open Claude. The text is copied, so open a new chat there and paste it."
-      : "Couldn't open Claude. Use Download instead.";
+      ? `Couldn't open ${name}. The text is copied, so open a new chat there and paste it.`
+      : `Couldn't open ${name}. Use Download instead.`;
   }
 }
 
@@ -196,9 +209,9 @@ function describeSize(words) {
   return `about ${rounded.toLocaleString('en')} words`;
 }
 
-function describeFiles(conversation) {
+function describeFiles(conversation, name) {
   const recent = recentFiles(conversation);
-  const note = 'Claude gets the names of your files, not the files.';
+  const note = `${name} gets the names of your files, not the files.`;
   return recent.length === 0
     ? `${note} Attach any that you still need.`
     : `${note} Attach these again, from your latest messages: ${listFiles(recent)}`;
@@ -239,6 +252,27 @@ chrome.runtime.onMessage.addListener((message) => {
   }
 });
 
+/** Adds one choice for each place the chat can go, with your last choice selected. */
+async function showDestinations() {
+  const { destinationId } = await chrome.storage.local.get('destinationId');
+  const chosen = findDestination(destinationId) ?? DESTINATIONS[0];
+  find('destinations').append(
+    ...DESTINATIONS.map(({ id, name }) => {
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'radio', name: 'destination', value: id });
+      input.defaultChecked = id === chosen.id;
+      const label = document.createElement('label');
+      label.append(input, createElement('span', name));
+      return label;
+    }),
+  );
+}
+
+/** Only the name of the site is remembered, never anything from a chat. */
+function rememberDestination({ id }) {
+  chrome.storage.local.set({ destinationId: id });
+}
+
 async function start() {
   // tabs.query always returns a list, so [tab] takes the first item out of it.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -248,6 +282,7 @@ async function start() {
     return;
   }
 
+  await showDestinations();
   find('read-again').onclick = () => readAndShow(tab.id, true);
   await readAndShow(tab.id, false);
 }

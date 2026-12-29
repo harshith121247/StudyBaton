@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { fillClaude } from '../../extension/page/fill-claude.js';
+import { fillChat } from '../../extension/page/fill-chat.js';
 
 const GLOBALS = ['document', 'window', 'DataTransfer', 'ClipboardEvent'];
 const OPTIONS = {
@@ -49,7 +49,7 @@ test('pastes the whole text once', async () => {
     event.preventDefault();
     box.textContent = event.clipboardData.getData('text/plain');
   });
-  assert.equal(await fillClaude(OPTIONS), 'filled');
+  assert.equal(await fillChat(OPTIONS), 'filled');
   assert.deepEqual(pasted, [OPTIONS.text]);
 });
 
@@ -58,7 +58,7 @@ test('accepts text that becomes an attachment next to the box', async () => {
     event.preventDefault();
     setTimeout(() => document.querySelector('main').append('PASTED'), 300);
   });
-  assert.equal(await fillClaude(OPTIONS), 'filled');
+  assert.equal(await fillChat(OPTIONS), 'filled');
 });
 
 test('waits for a box that appears late and an editor that starts late', async () => {
@@ -75,29 +75,29 @@ test('waits for a box that appears late and an editor that starts late', async (
   setTimeout(() => {
     isReady = true;
   }, 700);
-  assert.equal(await fillClaude(OPTIONS), 'filled');
+  assert.equal(await fillChat(OPTIONS), 'filled');
   assert.ok(pasted.length >= 1);
 });
 
 test('says so when it cannot fill, and never pastes twice into a slow editor', async () => {
   openPage(null, '<main></main>');
-  assert.equal(await fillClaude({ ...OPTIONS, timeLimitMs: 300 }), 'no_message_box');
+  assert.equal(await fillChat({ ...OPTIONS, timeLimitMs: 300 }), 'no_message_box');
 
   const { pasted } = openPage((event) => event.preventDefault());
-  assert.equal(await fillClaude(OPTIONS), 'not_accepted');
+  assert.equal(await fillChat(OPTIONS), 'not_accepted');
   assert.equal(pasted.length, 1);
 });
 
 test('stops when the page moves on', async () => {
   const { window } = openPage(null);
   setTimeout(() => window.history.pushState({}, '', '/login'), 300);
-  assert.equal(await fillClaude(OPTIONS), 'page_changed');
+  assert.equal(await fillChat(OPTIONS), 'page_changed');
 });
 
 test('notices at once when the page had already moved on before it started', async () => {
   const { window } = openPage(null);
   window.history.pushState({}, '', '/login');
   const startedAt = performance.now();
-  assert.equal(await fillClaude(OPTIONS), 'page_changed');
+  assert.equal(await fillChat(OPTIONS), 'page_changed');
   assert.ok(performance.now() - startedAt < 200);
 });

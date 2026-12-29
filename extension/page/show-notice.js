@@ -1,5 +1,5 @@
 /**
- * Shows a small message in the corner of the Claude page.
+ * Shows a small message in the corner of the page.
  *
  * Chrome runs this function INSIDE the page, so it cannot use anything defined outside its
  * own body.
