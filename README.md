@@ -5,13 +5,13 @@
 You are studying with ChatGPT, the free limit runs out, and Claude or Gemini knows nothing about your chat. StudyBaton is a Chrome extension that carries the chat over. One click opens the one you choose with a study handoff already in the message box, so you carry on from where you stopped.
 
 <p>
-  <img src="docs/images/popup-light.png" alt="The StudyBaton popup: 16 messages found, a box for what you want to finish, and a Continue in Claude button" width="340" />
+  <img src="docs/images/popup-light.png" alt="The StudyBaton popup: 16 messages found, a box for what you want to finish, a choice between Claude and Gemini, and a Continue in Claude button" width="340" />
   <img src="docs/images/popup-dark.png" alt="The same popup in dark mode" width="340" />
 </p>
 
 _The chat in these pictures is made up._ Watch the [47-second demo](docs/demo.mp4).
 
-**Status:** version 1.1. ChatGPT to Claude works from start to finish, and was used in five real study sessions, recorded in the [study log](docs/study-log.md). ChatGPT to Gemini is new.
+**Status:** version 1.1. ChatGPT to Claude works from start to finish, and was used in five real study sessions, recorded in the [study log](docs/study-log.md). ChatGPT to Gemini was added in 1.1 and works on a real chat.
 
 ## What it does
 

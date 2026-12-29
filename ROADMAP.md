@@ -141,7 +141,7 @@ inside the extension.
 
 ## Phase 6: More directions
 
-- ChatGPT → Gemini: built in version 1.1.0, waiting for a test on the real site.
+- ✅ ChatGPT → Gemini: version 1.1.0, tested on the real site on 29 December 2026.
 - Claude → ChatGPT and Gemini → Claude: one new reader in `sites/` each. Check each site's
   terms first.
 - Chrome Web Store listing and privacy policy.

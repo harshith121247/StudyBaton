@@ -345,5 +345,5 @@ Add a short entry here at the end of every phase.
 - **What it can do now:** the popup asks "Continue in: Claude or Gemini". It remembers your last choice.
 - **How it works:** the courier from Phase 3 now has two addresses in its book. You pick one, and it delivers the same note there. Each parcel has its address on it, so it can never go to the wrong place.
 - **New permission:** StudyBaton may now fill in `gemini.google.com`. The owner approved this.
-- **Tested:** on test pages in Chrome, and pasting made-up text on the real Gemini page. **Not tested:** a real chat, start to finish.
+- **Tested:** on test pages in Chrome. The owner used it on a real chat with both Gemini and Claude, and both worked (29 December 2026).
 - **Not yet:** reading chats from Gemini or Claude.
